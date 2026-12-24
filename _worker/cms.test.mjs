@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {readFileSync} from 'node:fs'
+import {DatabaseSync} from 'node:sqlite'
+import {generateKeyPair,SignJWT} from 'jose'
+import app,{parse,allowed,manage} from './cms.mjs'
+const playlist='#EXTM3U\n#EXTINF:-1 tvg-logo="https://example.org/a.jpg" group-title="Indie, corti",Primo (2026)\nhttps://example.org/1.mp4\n#EXTINF:-1,Duplicate\nhttps://example.org/1.mp4\nhttp://example.org/unsafe\nhttps://example.org/movie/name/password/id\n#EXTINF:-1,Secondo\nhttps://example.org/master.m3u8'
+test('M3U metadata, duplicates, unsafe links, JSON, HLS',()=>{
+ const data=parse(playlist)
+ assert.equal(data.movies[0].genre,'Indie, corti')
+ assert.equal(data.movies[0].title,'Primo (2026)')
+ assert.equal(data.movies[0].year,'2026')
+ assert.equal(data.movies[0].poster,'https://example.org/a.jpg')
+ assert.equal(data.movies.length,2)
+ assert.equal(data.skipped,3)
+ assert.deepEqual(parse(JSON.stringify(data.movies)).movies,data.movies)
+ for(const input of ['#EXTM3U\n#EXT-X-TARGETDURATION:5\nhttps://example.org/chunk.ts','https://user:pass@example.org/file','https://example.org/a.mp4?token=hidden','https://localhost/a.mp4','https://127.0.0.1/a','data:invalid','<html>ok</html>'])assert.throws(()=>parse(input))
+})
+test('administrator requires a valid Firebase identity and verified email',async()=>{
+ const {privateKey,publicKey}=await generateKeyPair('RS256')
+ const now=Math.floor(Date.now()/1000)
+ const claims={email:'dev@infohorizon.it',email_verified:true,auth_time:now,firebase:{sign_in_provider:'google.com'},
+  sub:'local-test',iss:'https://securetoken.google.com/orion-d2c23',aud:'orion-d2c23',iat:now,exp:now+600}
+ const check=async patch=>allowed('Bearer '+await new SignJWT({...claims,...patch}).setProtectedHeader({alg:'RS256'}).sign(privateKey),publicKey)
+ assert.equal(await check({}),true)
+ assert.equal(await check({firebase:{sign_in_provider:'password'}}),true)
+ for(const bad of [{email_verified:false},{email:'viewer@example.org'},{aud:'other'},{iss:'other'},{exp:now-50},{firebase:{sign_in_provider:'anonymous'}}])assert.equal(await check(bad),false)
+ assert.equal(await allowed(null),false)
+})
+function memory(){
+ const db=new DatabaseSync(':memory:')
+ db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'))
+ return {prepare(sql){
+  const stmt=db.prepare(sql);let params=[]
+  return {bind(...args){params=args;return this},first(){return stmt.get(...params)},all(){return {results:stmt.all(...params)}},run(){return stmt.run(...params)}}
+ }}
+}
+test('draft, publication, deduplication, withdrawal and deletion',async()=>{
+ const db=memory()
+ const films=async()=>await (await app.fetch(new Request('https://unit.example.org/films'),{DB:db},{waitUntil(){}})).json()
+ const {movies}=await manage(db,'preview',{text:playlist})
+ const {id}=await manage(db,'save',{movies,name:'Test'})
+ assert.equal((await films()).films.length,0)
+ const sources=await manage(db,'sources',{})
+ assert.equal(sources.sources[0].count,2)
+ await manage(db,'publish',{id,publish:true})
+ assert.deepEqual((await films()).films,movies)
+ await manage(db,'publish',{id,publish:false})
+ assert.equal((await films()).films.length,0)
+ await manage(db,'remove',{id})
+ assert.equal((await manage(db,'sources',{})).sources.length,0)
+})

@@ -226,3 +226,13 @@ video{display:block;max-height:59vh}
 }
 dialog[open]{z-index:15;position:fixed;inset:0;margin:auto;overflow:auto;height:fit-content}
 dialog.theater.large,dialog.theater:fullscreen{height:100vh}
+.cover{position:absolute;inset:0;display:grid;place-items:center;z-index:-3;background:radial-gradient(ellipse at 75% 0,#da47a7,transparent 58%),linear-gradient(125deg,#2c1e6e,#4b73de)}
+.cover svg{width:3.3em;height:3.3em;opacity:.5}
+.cover img{display:block;width:100%;height:100%;position:absolute;object-fit:cover;transition:transform .32s ease}
+.tile:hover .cover img,.tile:focus .cover img{transform:scale(1.06)}
+.caption strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.caption small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+#storyInfo,#filmName,#info{overflow-wrap:anywhere}
+#moreFilms{display:flex;margin:0 auto 2rem}
+#studio{display:inline-block;margin:.5rem 1rem .5rem 0}
+#studio[hidden]{display:none}

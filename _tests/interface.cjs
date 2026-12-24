@@ -34,7 +34,7 @@ const channel='https://beamstream.gg/76639a48-3792-464d-b309-66497d7ccd54'
   })
   await p.goto(origin)
   await p.waitForFunction(()=>liveState==='on')
-  assert.equal(await p.locator('.tile').count(),8)
+  assert.equal(await p.locator('.tile').count(),11)
   await p.evaluate(()=>press(13))
   assert.ok(await p.evaluate(()=>document.activeElement.matches('#spot .primary')))
   await p.evaluate(()=>press(0))

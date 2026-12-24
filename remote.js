@@ -1,15 +1,4 @@
-        const firebaseConfig = {
-            apiKey: "AIzaSyCQeKymsSr9dtYmsrwBFTJ9pcG-Z2Ygbkk",
-            authDomain: "orion-d2c23.firebaseapp.com",
-            databaseURL: "https://orion-d2c23-default-rtdb.europe-west1.firebasedatabase.app",
-            projectId: "orion-d2c23",
-            storageBucket: "orion-d2c23.firebasestorage.app",
-            messagingSenderId: "610687900213",
-            appId: "1:610687900213:web:a9fa675501becc6715ef7c",
-            measurementId: "G-KQ7K2VN03G"
-        };
-        
-if(window.firebase){
+if(window.firebase?.auth&&window.firebase?.database){
 firebase.initializeApp(firebaseConfig);
 const db=firebase.database(),auth=firebase.auth(),state=$('#state'),codeBox=$('#paircode');
 let ref,role,expiry;
@@ -19,6 +8,7 @@ function disconnect(){
 }
 function error(){state.textContent='Collegamento non disponibile. Controlla la rete e i permessi Firebase.'}
 auth.onAuthStateChanged(u=>{
+ $('#studio').hidden=!(u?.emailVerified&&u.email?.toLowerCase()==='dev@infohorizon.it')
  disconnect();$('#account').title=u?'Profilo':'Accedi';$('#account').setAttribute('aria-label',$('#account').title);$('#account').classList.toggle('signed',!!u);$('#login').hidden=!!u;$('#pair').hidden=!u;
  state.textContent=u?'Accesso effettuato · '+(u.displayName||'Google'):'Accedi con lo stesso account Google su entrambi i dispositivi.'
 });

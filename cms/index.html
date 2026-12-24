@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<script>if(location.protocol==='http:'&&['www.auratv.it','auratv.it'].includes(location.hostname))location.replace('https://www.auratv.it/cms/')</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Aura TV · Gestione film</title>
+<link rel="icon" href="../assets/aura.svg" type="image/svg+xml">
+<link rel="stylesheet" href="cms.css">
+</head>
+<body>
+<header><a href="/"><img src="../assets/aura.svg" alt="" width="42" height="42">Aura TV</a><span>Studio</span><button id="logout" hidden>Esci</button></header>
+<main>
+<section id="login">
+ <small>Accesso riservato</small><h1>Gestione film</h1>
+ <p>Usa l’account Firebase autorizzato per gestire il catalogo di Aura TV.</p>
+ <button id="google" class="primary" disabled>Accedi con Google</button>
+ <details><summary>Accedi con email e password</summary>
+ <form id="credentials">
+  <label>Email<input type="email" name="email" autocomplete="username" required></label>
+  <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+  <button type="submit">Accedi</button>
+ </form></details>
+</section>
+<div id="workspace" hidden>
+ <small>Aura TV / Catalogo</small><h1>Gestione film</h1>
+ <div class="columns">
+ <section>
+  <h2>Importa una lista</h2>
+  <p>Carica solo video di cui puoi autorizzare la diffusione. Il salvataggio crea una bozza privata.</p>
+  <form id="import">
+   <label>Nome della raccolta<input id="name" required maxlength="80" placeholder="Es. Nuove uscite"></label>
+   <div class="modes">
+    <button type="button" data-tab="paste" aria-pressed="true">Incolla</button>
+    <button type="button" data-tab="upload" aria-pressed="false">File</button>
+    <button type="button" data-tab="link" aria-pressed="false">URL</button>
+   </div>
+   <label id="paste">Testo M3U o JSON<textarea id="source" rows="7" spellcheck="false" placeholder='#EXTM3U&#10;#EXTINF:-1 group-title="Cinema",Titolo (2026)&#10;https://video.example.org/film.mp4'></textarea></label>
+   <label id="upload" hidden>File M3U, M3U8 o JSON<input type="file" id="file" accept=".m3u,.m3u8,.txt,.json"></label>
+   <div id="link" hidden><label>Indirizzo HTTPS della lista<input type="url" id="url" placeholder="https://…" autocomplete="off"></label>
+    <label class="row"><input type="checkbox" id="auto">Sincronizza dopo 6 ore alla prima visita del catalogo</label>
+    <p>Le nuove voci di una fonte pubblicata con sincronizzazione attiva compariranno senza una nuova approvazione.</p>
+   </div>
+   <details><summary>Formati e limiti</summary>
+    <p>Massimo 1.000 film e 1,5 MB per lista. Il catalogo richiede link video diretti HTTPS compatibili con il browser. Un flusso HLS .m3u8 va inserito come singolo film in una lista. Per HLS il server deve consentire la riproduzione da Aura TV.</p>
+    <p>Per un catalogo JSON usa un array di oggetti. I campi sono title, url, poster, year, genre e director. In M3U puoi usare tvg-logo, tvg-year e group-title.</p>
+    <p>I link a film e copertine diventano pubblici. Non inserire password o token nei link. Le voci con URL uguale vengono unite.</p>
+   </details>
+   <button class="primary" type="submit">Controlla e mostra anteprima</button>
+  </form>
+  <div id="preview" hidden>
+   <h3 id="count"></h3><ol id="items"></ol>
+   <button id="save" class="primary">Salva bozza</button>
+  </div>
+ </section>
+ <section><h2>Le tue fonti</h2><p>Solo le raccolte pubblicate appaiono nella sezione <a href="/?film">Film</a>. Le modifiche possono richiedere un minuto.</p><div id="sources"></div></section>
+ </div>
+</div>
+<p id="message" role="status" hidden></p>
+</main>
+<script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+<script defer src="../firebase-config.js"></script>
+<script defer src="cms.js"></script>
+</body></html>
