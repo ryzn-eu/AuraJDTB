@@ -10,7 +10,7 @@ function notify(message){
 }
 function error(e){
  if(!e.code)return notify(e.message||'Riprova tra poco.')
- const hints={'auth/popup-closed-by-user':'Accesso annullato.','auth/unauthorized-domain':'Il dominio www.auratv.it non è abilitato in Firebase Authentication.','auth/operation-not-allowed':'Metodo non abilitato in Firebase. Prova con Google.','auth/popup-blocked':'Consenti la finestra di accesso per Aura TV.'}
+ const hints={'auth/operation-not-allowed':'Accesso con email e password non abilitato in Firebase.','auth/too-many-requests':'Troppi tentativi. Riprova più tardi.','auth/network-request-failed':'Connessione non disponibile. Riprova tra poco.'}
  notify(hints[e.code]||'Accesso non riuscito. Verifica le credenziali e la connessione.')
 }
 async function busy(button,fn){
@@ -122,36 +122,34 @@ get('save').onclick=()=>busy(get('save'),async()=>{
  get('import').reset();updateKind();await sources()
  notify('Bozza salvata. Seleziona Pubblica per mostrarla su Aura TV.')
 })
-function start(){
- if(!window.firebase||!firebase.auth){notify('Firebase non disponibile. Ricarica la pagina.');return}
- firebase.initializeApp(firebaseConfig)
- auth=firebase.auth()
- get('google').disabled=false
- get('google').onclick=()=>busy(get('google'),async()=>{
-   const provider=new firebase.auth.GoogleAuthProvider()
-   provider.setCustomParameters({prompt:'select_account'})
-   await auth.signInWithPopup(provider)
- })
- get('credentials').onsubmit=e=>{
+async function start(){
+ if(!window.firebase?.auth){notify('Firebase non disponibile. Ricarica la pagina.');return}
+ // Keep the staff session separate from the TV remote's default Firebase app.
+ const app=firebase.initializeApp(firebaseConfig,'aura-tv-staff')
+ auth=app.auth()
+ await auth.setPersistence(firebase.auth.Auth.Persistence.SESSION)
+ const form=get('credentials'),submit=form.querySelector('button')
+ form.onsubmit=e=>{
    e.preventDefault()
-   const form=e.target
-   busy(form.querySelector('button'),async()=>{
+   busy(submit,async()=>{
      try{await auth.signInWithEmailAndPassword(form.elements.email.value.trim(),form.elements.password.value)}
      finally{form.elements.password.value=''}
    })
  }
+ submit.disabled=false
  get('logout').onclick=()=>auth.signOut().catch(error)
  auth.onAuthStateChanged(async user=>{
    account=user;get('import').reset();updateKind();get('sources').replaceChildren()
    get('workspace').hidden=true;get('login').hidden=false;get('logout').hidden=!user
    if(!user)return
    if(!user.emailVerified||user.email?.toLowerCase()!=='dev@infohorizon.it'){
-      notify('Serve l’account amministratore con email verificata.');return
+      await auth.signOut()
+      notify('Serve l’account staff con email verificata.');return
    }
    try{
     await sources()
-    if(account===user){get('login').hidden=true;get('workspace').hidden=false;notify('')}
+    if(account===user){form.reset();get('login').hidden=true;get('workspace').hidden=false;notify('')}
    }catch(e){error(e)}
  })
 }
-start()
+start().catch(error)

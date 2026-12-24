@@ -8,7 +8,6 @@ function disconnect(){
 }
 function error(){state.textContent='Collegamento non disponibile. Controlla la rete e i permessi Firebase.'}
 auth.onAuthStateChanged(u=>{
- $('#studio').hidden=!(u?.emailVerified&&u.email?.toLowerCase()==='dev@infohorizon.it')
  disconnect();$('#account').title=u?'Profilo':'Accedi';$('#account').setAttribute('aria-label',$('#account').title);$('#account').classList.toggle('signed',!!u);$('#login').hidden=!!u;$('#pair').hidden=!u;
  state.textContent=u?'Accesso effettuato · '+(u.displayName||'Google'):'Accedi con lo stesso account Google su entrambi i dispositivi.'
 });

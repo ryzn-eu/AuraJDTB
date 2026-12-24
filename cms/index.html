@@ -8,21 +8,20 @@
 <meta name="referrer" content="no-referrer">
 <title>Aura TV · Gestione liste</title>
 <link rel="icon" href="../assets/aura.svg" type="image/svg+xml">
-<link rel="stylesheet" href="cms.css?v=3">
+<link rel="stylesheet" href="cms.css?v=staff4">
 </head>
 <body>
 <header><a href="/"><img src="../assets/aura.svg" alt="" width="42" height="42">Aura TV</a><span>Studio</span><button id="logout" hidden>Esci</button></header>
 <main>
 <section id="login">
- <small>Accesso riservato</small><h1>Gestione liste</h1>
- <p>Usa l’account Firebase autorizzato per gestire film e canali TV.</p>
- <button id="google" class="primary" disabled>Accedi con Google</button>
- <details><summary>Accedi con email e password</summary>
- <form id="credentials">
-  <label>Email<input type="email" name="email" autocomplete="username" required></label>
+ <small>Aura TV · CMS</small><h1>Accesso staff</h1>
+ <p>Inserisci le credenziali dello staff per gestire le liste di film e canali TV.</p>
+ <form id="credentials" method="post">
+  <label>Email staff<input type="email" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
   <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
-  <button type="submit">Accedi</button>
- </form></details>
+  <button class="primary" type="submit" disabled>Accedi al CMS</button>
+ </form>
+ <noscript>Per accedere al CMS devi attivare JavaScript.</noscript>
 </section>
 <div id="workspace" hidden>
  <small>Aura TV / CMS</small><h1>Gestione liste</h1>
@@ -69,5 +68,5 @@
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script defer src="../firebase-config.js"></script>
-<script defer src="cms.js?v=3"></script>
+<script defer src="cms.js?v=staff4"></script>
 </body></html>

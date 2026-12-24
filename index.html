@@ -17,7 +17,7 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
 <link rel="icon" href="assets/aura.svg" type="image/svg+xml">
 <link rel="preload" href="assets/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/horizon.webp" as="image">
-<link rel="stylesheet" href="cinema.css?v=lists3">
+<link rel="stylesheet" href="cinema.css?v=staff4">
 </head>
 <body>
 <header id="top">
@@ -50,7 +50,9 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
     <div id="categories"></div>
   </section>
   <div id="catalog"></div>
-  <footer><span>Aura TV &nbsp; / &nbsp; Horizon</span><button data-show="help"><i data-icon="pad"></i>Comandi</button><button data-show="control">Telecomando</button></footer>
+  <footer><span>Aura TV &nbsp; / &nbsp; Horizon</span><button data-show="help"><i data-icon="pad"></i>Comandi</button><button data-show="control">Telecomando</button>
+    <a id="staff" href="/cms/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>Staff</a>
+  </footer>
 </main>
 <dialog id="live" class="theater" aria-label="Horizon Live">
   <div class="playerbar">
@@ -76,7 +78,7 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
   <p>Durante la diretta puoi usare i controlli del player BEAM. Per abbinare il telefono, scegli Connetti TV su entrambi i dispositivi.</p>
   <button class="primary" data-show="control">Connetti TV</button>
 </dialog>
-<dialog id="control"><button class="close" aria-label="Chiudi">×</button><h2>Telecomando</h2><p id="state"></p><button id="login">Accedi con Google</button><div id="pair" hidden><button id="screen">Usa come TV</button> <button id="phone">Usa come telecomando</button><div id="paircode"></div><div id="buttons" hidden><h3 id="now"></h3><div class="line"><button data-c="rew">−10 s</button><button data-c="toggle">▶ / Ⅱ</button><button data-c="ff">+10 s</button></div><div class="pad"><button data-c="up">↑</button><button data-c="left">←</button><button data-c="ok">OK</button><button data-c="right">→</button><button data-c="down">↓</button></div><div class="line"><button data-c="minus">−</button><button data-c="mute">Audio</button><button data-c="plus">+</button></div><div class="line"><button data-c="back">Indietro</button><button data-c="home">Home</button><button data-c="full">Espandi</button></div></div><p><a id="studio" href="/cms/" hidden>Gestione liste</a> <button id="stop">Disconnetti</button></p></div></dialog>
+<dialog id="control"><button class="close" aria-label="Chiudi">×</button><h2>Telecomando</h2><p id="state"></p><button id="login">Accedi con Google</button><div id="pair" hidden><button id="screen">Usa come TV</button> <button id="phone">Usa come telecomando</button><div id="paircode"></div><div id="buttons" hidden><h3 id="now"></h3><div class="line"><button data-c="rew">−10 s</button><button data-c="toggle">▶ / Ⅱ</button><button data-c="ff">+10 s</button></div><div class="pad"><button data-c="up">↑</button><button data-c="left">←</button><button data-c="ok">OK</button><button data-c="right">→</button><button data-c="down">↓</button></div><div class="line"><button data-c="minus">−</button><button data-c="mute">Audio</button><button data-c="plus">+</button></div><div class="line"><button data-c="back">Indietro</button><button data-c="home">Home</button><button data-c="full">Espandi</button></div></div><p><button id="stop">Disconnetti</button></p></div></dialog>
 
 <script src="library.js"></script>
 <script src="cinema.js?v=lists3"></script>
@@ -86,5 +88,5 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script defer src="firebase-config.js"></script>
-<script defer src="remote.js?v=lists3"></script>
+<script defer src="remote.js?v=staff4"></script>
 </body></html>

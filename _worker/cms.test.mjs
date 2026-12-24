@@ -19,11 +19,11 @@ test('M3U metadata, duplicates, unsafe links, JSON, HLS',()=>{
 test('administrator requires a valid Firebase identity and verified email',async()=>{
  const {privateKey,publicKey}=await generateKeyPair('RS256')
  const now=Math.floor(Date.now()/1000)
- const claims={email:'dev@infohorizon.it',email_verified:true,auth_time:now,firebase:{sign_in_provider:'google.com'},
+ const claims={email:'dev@infohorizon.it',email_verified:true,auth_time:now,firebase:{sign_in_provider:'password'},
   sub:'local-test',iss:'https://securetoken.google.com/orion-d2c23',aud:'orion-d2c23',iat:now,exp:now+600}
  const check=async patch=>allowed('Bearer '+await new SignJWT({...claims,...patch}).setProtectedHeader({alg:'RS256'}).sign(privateKey),publicKey)
  assert.equal(await check({}),true)
- assert.equal(await check({firebase:{sign_in_provider:'password'}}),true)
+ assert.equal(await check({firebase:{sign_in_provider:'google.com'}}),false)
  for(const bad of [{email_verified:false},{email:'viewer@example.org'},{aud:'other'},{iss:'other'},{exp:now-50},{firebase:{sign_in_provider:'anonymous'}}])assert.equal(await check(bad),false)
  assert.equal(await allowed(null),false)
 })

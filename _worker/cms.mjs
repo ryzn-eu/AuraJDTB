@@ -18,7 +18,7 @@ export async function allowed(header,key=keys){
       requiredClaims:['sub','auth_time','iat','exp'],maxTokenAge:'1h',clockTolerance:5
     })
     return !!p.sub&&p.sub.length<=128&&p.email_verified===true&&p.email?.toLowerCase()===admin&&
-      p.auth_time<=Date.now()/1000+5&&['google.com','password'].includes(p.firebase?.sign_in_provider)
+      p.auth_time<=Date.now()/1000+5&&p.firebase?.sign_in_provider==='password'
   }catch{return false}
 }
 

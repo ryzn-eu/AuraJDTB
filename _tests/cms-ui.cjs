@@ -22,7 +22,24 @@ const {readFileSync}=require('node:fs')
     const url=new URL(r.request().url())
     if(url.origin===origin)return r.continue()
     const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Content-Type, Authorization'}
-    if(url.hostname==='www.gstatic.com')return r.fulfill({contentType:'text/javascript',body:'window.firebase={initializeApp(){},database:()=>({}),auth:()=>({onAuthStateChanged:f=>f({emailVerified:true,email:"dev@infohorizon.it",getIdToken:async()=>"test"})})}'})
+    if(url.hostname==='www.gstatic.com')return r.fulfill({contentType:'text/javascript',body:`
+      window.firebase=window.firebase||(()=>{
+        const user={emailVerified:true,email:'dev@infohorizon.it',getIdToken:async()=>'test'}
+        let change
+        const staff={
+          async setPersistence(mode){if(mode!=='session')throw Error('wrong persistence')},
+          onAuthStateChanged(f){change=f;f(sessionStorage.staff?user:null)},
+          async signInWithEmailAndPassword(email,password){
+            if(email!==user.email||password!=='local-fixture')throw Error('wrong input')
+            sessionStorage.staff='1';await change(user)
+          },
+          async signOut(){delete sessionStorage.staff;await change(null)}
+        }
+        const auth=()=>({onAuthStateChanged:f=>f(null)})
+        auth.Auth={Persistence:{SESSION:'session'}}
+        return {auth,database:()=>({}),initializeApp:(config,name)=>({auth:()=>name==='aura-tv-staff'?staff:null})}
+      })()
+    `})
     if(url.hostname!=='aura-tv-cms.dev-ryzn.workers.dev')return r.abort()
     if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204})
     if(url.pathname==='/films'){
@@ -32,7 +49,14 @@ const {readFileSync}=require('node:fs')
     const result=await mod.manage(DB,url.pathname.split('/').pop(),r.request().postDataJSON())
     return r.fulfill({json:result,headers})
   })
-  await p.goto(origin+'/cms/')
+  await p.goto(origin)
+  await p.getByRole('link',{name:'Staff',exact:true}).click()
+  await p.waitForURL(origin+'/cms/')
+  assert.equal(await p.locator('#workspace').isVisible(),false)
+  assert.equal(await p.locator('#google').count(),0)
+  await p.fill('#credentials [name=email]','dev@infohorizon.it')
+  await p.fill('#credentials [name=password]','local-fixture')
+  await p.click('#credentials button')
   await p.locator('#workspace').waitFor()
   await p.fill('#name','Test M3U')
   await p.fill('#source','#EXTM3U\n#EXTINF:-1 group-title="Cinema",Prova 2026\nhttps://media.example.org/video.mp4')

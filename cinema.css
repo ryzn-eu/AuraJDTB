@@ -233,8 +233,10 @@ dialog.theater.large,dialog.theater:fullscreen{height:100vh}
 .caption small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 #storyInfo,#filmName,#info{overflow-wrap:anywhere}
 #moreFilms{display:flex;margin:0 auto 2rem}
-#studio{display:inline-block;margin:.5rem 1rem .5rem 0}
-#studio[hidden]{display:none}
+#staff{display:inline-flex;align-items:center;justify-content:center;gap:.45em;min-height:44px;padding:.65em 1.12em;color:#ffe0ef;background:#ff77aa10;border:1px solid #ff94c153;border-radius:2em;text-decoration:none;font-size:.94rem;font-weight:550;transition:background .2s}
+#staff:hover,#staff:focus-visible{background:#ff77aa2b;color:white}
+#staff svg{width:1.12em;height:1.12em}
+@media(max-width:415px){footer{column-gap:.7em}footer button,#staff{font-size:.84rem}#staff{padding:.62em .85em}}
 
 #hero.solo{min-height:90vh;min-height:90svh}
 #hero.solo #backdrop{background-position:66% center}
