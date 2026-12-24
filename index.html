@@ -1,5 +1,20 @@
-<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Aura TV · Cinema indipendente | Horizon</title>
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<script>
+if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(location.hostname)) {
+  const secure = new URL(location.href);
+  secure.protocol = 'https:';
+  location.replace(secure.href);
+}
+</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Aura TV · Cinema indipendente | Horizon</title>
+<meta name="description" content="Scopri classici, cinema italiano e corti indipendenti su Aura TV. Crea la tua lista e usa lo smartphone come telecomando.">
+<link rel="canonical" href="https://www.auratv.it/">
 <link rel="stylesheet" href="cinema.css">
+</head>
 <body><aside><a class="brand" href="./"><b>Λ</b>Aura TV<small>HORIZON</small></a><nav></nav></aside>
 <main><header><input type="search" placeholder="Cerca film, registi, generi…" aria-label="Cerca nel catalogo"><button id="account">Accedi</button><button id="connect">Connetti TV</button></header>
 <div id="catalog"></div><footer>Horizon · Le copertine sono illustrazioni originali. Fonti e licenze nelle schede dei film.</footer></main>
