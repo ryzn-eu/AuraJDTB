@@ -16,6 +16,10 @@ const channel='https://beamstream.gg/76639a48-3792-464d-b309-66497d7ccd54'
   p.on('pageerror',e=>issues.push(e.message))
   await p.route('**/*',r=>{
    const url=r.request().url()
+   if(url==='https://aura-tv-cms.dev-ryzn.workers.dev/films')return r.fulfill({json:{films:[
+     {title:'Test film',url:'https://example.org/a.mp4',director:'Regista',kind:'film'},
+     {title:'Test TV',url:'https://example.org/tv.m3u8',kind:'tv'}
+   ]},headers})
    if(url.startsWith(origin+'/'))return r.continue()
    if(url.startsWith(channel+'/embed/')){loaded++;return r.fulfill({contentType:'text/html',body:'<p>Test video</p>'})}
    if(url.startsWith('https://raw.githubusercontent.com/ryzn-eu/hubsoft-ios/main/ipa/beam.html?t='))return r.fulfill({body:manifest,headers})
@@ -33,8 +37,8 @@ const channel='https://beamstream.gg/76639a48-3792-464d-b309-66497d7ccd54'
     }
   })
   await p.goto(origin)
-  await p.waitForFunction(()=>liveState==='on')
-  assert.equal(await p.locator('.tile').count(),11)
+  await p.waitForFunction(()=>liveState==='on'&&values.length===2)
+  assert.equal(await p.locator('.tile').count(),2)
   await p.evaluate(()=>press(13))
   assert.ok(await p.evaluate(()=>document.activeElement.matches('#spot .primary')))
   await p.evaluate(()=>press(0))
@@ -65,7 +69,7 @@ const channel='https://beamstream.gg/76639a48-3792-464d-b309-66497d7ccd54'
   await p.click('nav [data-nav="La mia lista"]')
   assert.equal(await p.locator('.tile').count(),1)
   await p.click('#find')
-  await p.locator('#query').fill('Finarolli')
+  await p.locator('#query').fill('Regista')
   assert.equal(await p.locator('.tile').count(),1)
   assert.deepEqual(issues,[])
   console.log('Manifest overrides, updates, offline recovery, gamepad, keyboard and list OK')

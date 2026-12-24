@@ -44,7 +44,7 @@ async function sources(){
    const item=document.createElement('article')
    item.dataset.live=String(!!row.published)
    item.append(element('small',row.published?'Pubblicata':'Bozza privata'),element('h3',row.name),
-     element('p',row.count+' film · '+new Date(row.updated).toLocaleString('it-IT')+(row.auto?' · Automatica':'')))
+     element('p',row.count+(row.kind==='tv'?' canali TV · ':' film · ')+new Date(row.updated).toLocaleString('it-IT')+(row.auto?' · Automatica':'')))
    if(row.issue)item.append(element('p',row.issue))
    const actions=document.createElement('div')
    actions.className='actions'
@@ -70,7 +70,7 @@ async function sources(){
      })
      actions.append(button)
    }
-   add(row.published?'Ritira':'Pubblica','publish',{publish:!row.published},row.published?'Ritirare la raccolta dalla sezione Film?':'Pubblicare questi film e i relativi link di riproduzione su Aura TV?')
+   add(row.published?'Ritira':'Pubblica','publish',{publish:!row.published},row.published?'Ritirare la raccolta dalla sezione Film?':'Pubblicare questi contenuti e i relativi link di riproduzione su Aura TV?')
    if(row.linked){
     add('Sincronizza','sync',{},row.published?'Applicare alla raccolta pubblica i dati aggiornati della fonte?':'')
     add(row.auto?'Ferma aggiornamenti':'Attiva aggiornamenti','auto',{auto:!row.auto},row.auto?'':'Gli aggiornamenti della fonte saranno pubblicati automaticamente quando la raccolta è online. Continuare?')
@@ -87,12 +87,19 @@ document.querySelectorAll('[data-tab]').forEach(button=>{
   reset()
  }
 })
+function updateKind(){
+ const tv=get('kind').value==='tv'
+ get('source').placeholder=tv?'#EXTM3U\n#EXTINF:-1 group-title="TV",Canale\nhttps://media.example.org/canale.m3u8':'https://video.example.org/catalogo.json'
+ get('format').textContent=tv?'Usa una playlist M3U con nomi, gruppi e loghi dei canali TV.':'Uno o più indirizzi HTTPS di cataloghi, uno per riga, oppure una lista di link video diretti.'
+ reset()
+}
+get('kind').onchange=updateKind
 get('import').oninput=reset
 get('import').onsubmit=e=>{
  e.preventDefault()
  busy(get('import').querySelector('[type=submit]'),async()=>{
   reset()
-  const at=version,input={}
+  const at=version,input={kind:get('kind').value}
   if(mode==='link'){
     input.url=get('url').value.trim()
     if(!input.url)throw Error('Inserisci l’indirizzo della lista.')
@@ -103,8 +110,8 @@ get('import').onsubmit=e=>{
   }else input.text=get('source').value
   const {movies,skipped}=await api('preview',input)
   if(at!==version)return
-  preview={movies,url:input.url||'',auto:mode==='link'&&get('auto').checked,name:get('name').value.trim()}
-  get('count').textContent=movies.length+' film · '+skipped+' voci escluse'
+  preview={movies,kind:input.kind,url:input.url||'',auto:mode==='link'&&get('auto').checked,name:get('name').value.trim()}
+  get('count').textContent=movies.length+(input.kind==='tv'?' canali TV · ':' film · ')+skipped+' voci escluse'
   get('items').replaceChildren(...movies.map(m=>element('li',[m.title,m.year,m.genre].filter(Boolean).join(' · '))))
   get('preview').hidden=false;get('preview').scrollIntoView({block:'nearest'})
  })
@@ -112,7 +119,7 @@ get('import').onsubmit=e=>{
 get('save').onclick=()=>busy(get('save'),async()=>{
  if(!preview)return
  await api('save',preview)
- get('import').reset();reset();await sources()
+ get('import').reset();updateKind();await sources()
  notify('Bozza salvata. Seleziona Pubblica per mostrarla su Aura TV.')
 })
 function start(){
@@ -135,7 +142,7 @@ function start(){
  }
  get('logout').onclick=()=>auth.signOut().catch(error)
  auth.onAuthStateChanged(async user=>{
-   account=user;reset();get('import').reset();get('sources').replaceChildren()
+   account=user;get('import').reset();updateKind();get('sources').replaceChildren()
    get('workspace').hidden=true;get('login').hidden=false;get('logout').hidden=!user
    if(!user)return
    if(!user.emailVerified||user.email?.toLowerCase()!=='dev@infohorizon.it'){

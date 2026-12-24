@@ -50,3 +50,21 @@ test('draft, publication, deduplication, withdrawal and deletion',async()=>{
  await manage(db,'remove',{id})
  assert.equal((await manage(db,'sources',{})).sources.length,0)
 })
+test('separate M3U television channels from Veezie-style film sources',async()=>{
+ const db=memory()
+ const tv=await manage(db,'preview',{text:playlist,kind:'tv'})
+ assert.ok(tv.movies.every(m=>m.kind==='tv'))
+ const {id}=await manage(db,'save',{name:'TV',kind:'tv',movies:tv.movies})
+ assert.equal((await manage(db,'sources',{})).sources[0].kind,'tv')
+ const original=globalThis.fetch
+ try{
+  globalThis.fetch=async url=>{
+   if(url.includes('film1'))return Response.json([{title:'Film uno',url:'https://example.org/1.mp4'}])
+   return new Response('<script type="application/ld+json">{"@type":"VideoObject","name":"Film due","contentUrl":"https://example.org/2.mp4"}</script>')
+  }
+  const f=await manage(db,'preview',{text:'https://example.org/film1\nhttps://example.org/film2',kind:'film'})
+  assert.deepEqual(f.movies.map(m=>m.title),['Film uno','Film due'])
+  assert.ok(f.movies.every(m=>m.kind==='film'))
+  assert.equal((await manage(db,'review',{id})).movies[0].kind,'tv')
+ }finally{globalThis.fetch=original}
+})

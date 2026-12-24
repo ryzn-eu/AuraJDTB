@@ -12,7 +12,7 @@ p{color:#babbd2;line-height:1.55}
 section{padding:clamp(1.2rem,2.4vw,2.3rem);border:1px solid #ffffff23;border-radius:22px;background:#141427e8;min-width:0}
 #login{width:min(445px,100%);margin:9vh auto 0}
 .columns{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start;padding-bottom:7rem}
-button,input,textarea{font:inherit;color:inherit;background:#262641;padding:12px 17px;border-radius:12px;border:1px solid transparent;cursor:pointer}
+button,input,textarea,select{font:inherit;color:inherit;background:#262641;padding:12px 17px;border-radius:12px;border:1px solid transparent;cursor:pointer}
 button{font-weight:550;transition:.18s}
 button:hover{background:#41406a}button:disabled{opacity:.5;cursor:progress}
 .primary{display:block;width:100%;margin-top:20px;background:#fff;color:#16132a;font-weight:670}
@@ -30,3 +30,5 @@ article[data-live="true"] small{color:#60e9cd}.actions{gap:.5em;flex-wrap:wrap}
 ol{font-size:.95rem;color:#d4d0e6;max-height:300px;overflow:auto;padding-left:1.7em}li{padding:.35rem 0}
 #message{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:#343352;border:1px solid #766db1;border-radius:14px;color:#fff;box-shadow:0 12px 40px #0007;max-width:min(550px,90%);width:max-content;padding:14px 20px}
 @media(max-width:780px){.columns{grid-template-columns:1fr}header{height:70px;margin-bottom:2rem}#login{margin-top:5vh}}
+
+select{display:block;width:100%;margin-top:8px;background:#242039;border-color:#514784}

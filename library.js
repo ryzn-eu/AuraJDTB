@@ -5,25 +5,23 @@ function cover(i){
  const item=additions.get(i)
  return '<span class="cover">'+(item?.poster?'<img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" src="'+escapeTV(item.poster)+'">':icon('tv'))+'</span>'
 }
-function credits(i){
- const source=files[i][1]
- if(!source)return ''
- const version=additions.get(i)?.licence||(i>=6?'3.0':'')
- return '<a target="_blank" rel="noopener" href="'+escapeTV(source)+'">Scheda e attribuzione</a> · '+
-    (version?'<a href="https://creativecommons.org/licenses/by/'+version+'/" target="_blank" rel="noopener">CC BY '+version+'</a>':i>=3?'Pubblico dominio':'Edizione storica · verifica territoriale in corso')
-}
 // Keep local favourites and progress independent of a provider's display order.
-function includeFilms(data,builtin=false){
- const seen=new Set(files.map(x=>x[0]))
+function includeFilms(data){
+ const seen=new Set()
  for(const row of data){
   if(!row||typeof row.title!=='string'||typeof row.url!=='string'||!row.url.startsWith('https://')||seen.has(row.url))continue
   seen.add(row.url)
-  const i=films.length
-  additions.set(i,{id:'video:'+row.url,poster:typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:'',licence:builtin?row.licence:null})
-  films.push([row.title,row.year||'',row.director||'', 'Novità',row.genre||'Film'])
-  files.push([row.url,builtin?row.credit:null])
+  const i=films.length,tv=row.kind==='tv'
+  additions.set(i,{id:'video:'+row.url,poster:typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:''})
+  films.push([row.title,tv?'':row.year||'',row.director||'',tv?'TV':'Film',row.genre||(tv?'Canale TV':'Film')])
+  files.push([row.url])
   values.push(i)
  }
+ const prioritize=(a,b)=>Number(!!additions.get(b).poster)-Number(!!additions.get(a).poster)
+ const movies=values.filter(i=>!isTV(i)).sort(prioritize)
+ const tv=values.filter(isTV).sort(prioritize)
+ feature.splice(1,feature.length,...[movies[0],tv[0],movies[1],tv[1]].filter(i=>i!=null))
+ slide=0
 }
 let lastCatalog='[]',checking=false,lastCheck=0
 async function syncFilms(){
@@ -36,9 +34,8 @@ async function syncFilms(){
   if(!Array.isArray(library)||playing>=0||$('dialog[open]'))return
   const version=JSON.stringify(library)
   if(version===lastCatalog)return
-  const count=8+recentFilms.length
-  for(let i=count;i<films.length;i++)additions.delete(i)
-  films.length=values.length=files.length=count
+  additions.clear()
+  films.length=values.length=files.length=0
   includeFilms(library)
   lastCatalog=version
   const focused=document.activeElement
