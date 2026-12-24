@@ -142,9 +142,9 @@ async function start(){
    account=user;get('import').reset();updateKind();get('sources').replaceChildren()
    get('workspace').hidden=true;get('login').hidden=false;get('logout').hidden=!user
    if(!user)return
-   if(!user.emailVerified||user.email?.toLowerCase()!=='dev@infohorizon.it'){
+   if(user.email?.toLowerCase()!=='dev@infohorizon.it'){
       await auth.signOut()
-      notify('Serve l’account staff con email verificata.');return
+      notify('Accesso riservato all’account staff.');return
    }
    try{
     await sources()

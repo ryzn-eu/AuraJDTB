@@ -16,7 +16,7 @@ test('M3U metadata, duplicates, unsafe links, JSON, HLS',()=>{
  assert.deepEqual(parse(JSON.stringify(data.movies)).movies,data.movies)
  for(const input of ['#EXTM3U\n#EXT-X-TARGETDURATION:5\nhttps://example.org/chunk.ts','https://user:pass@example.org/file','https://example.org/a.mp4?token=hidden','https://localhost/a.mp4','https://127.0.0.1/a','data:invalid','<html>ok</html>'])assert.throws(()=>parse(input))
 })
-test('administrator requires a valid Firebase identity and verified email',async()=>{
+test('staff password login accepts unverified email and still requires the correct Firebase identity',async()=>{
  const {privateKey,publicKey}=await generateKeyPair('RS256')
  const now=Math.floor(Date.now()/1000)
  const claims={email:'dev@infohorizon.it',email_verified:true,auth_time:now,firebase:{sign_in_provider:'password'},
@@ -24,7 +24,9 @@ test('administrator requires a valid Firebase identity and verified email',async
  const check=async patch=>allowed('Bearer '+await new SignJWT({...claims,...patch}).setProtectedHeader({alg:'RS256'}).sign(privateKey),publicKey)
  assert.equal(await check({}),true)
  assert.equal(await check({firebase:{sign_in_provider:'google.com'}}),false)
- for(const bad of [{email_verified:false},{email:'viewer@example.org'},{aud:'other'},{iss:'other'},{exp:now-50},{firebase:{sign_in_provider:'anonymous'}}])assert.equal(await check(bad),false)
+ assert.equal(await check({email_verified:false}),true)
+ assert.equal(await check({email_verified:undefined}),true)
+ for(const bad of [{email:'viewer@example.org'},{aud:'other'},{iss:'other'},{exp:now-50},{firebase:{sign_in_provider:'anonymous'}}])assert.equal(await check(bad),false)
  assert.equal(await allowed(null),false)
 })
 function memory(){

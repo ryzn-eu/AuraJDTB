@@ -17,7 +17,7 @@ export async function allowed(header,key=keys){
       algorithms:['RS256'],issuer:'https://securetoken.google.com/'+project,audience:project,
       requiredClaims:['sub','auth_time','iat','exp'],maxTokenAge:'1h',clockTolerance:5
     })
-    return !!p.sub&&p.sub.length<=128&&p.email_verified===true&&p.email?.toLowerCase()===admin&&
+    return !!p.sub&&p.sub.length<=128&&p.email?.toLowerCase()===admin&&
       p.auth_time<=Date.now()/1000+5&&p.firebase?.sign_in_provider==='password'
   }catch{return false}
 }
@@ -246,7 +246,7 @@ export default {
     try{
       if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx)
       if(!route.startsWith('/admin/'))return reply({error:'Percorso non valido.'},404)
-      if(!await allowed(req.headers.get('Authorization')))return reply({error:'Accesso riservato all’amministratore verificato.'},403)
+      if(!await allowed(req.headers.get('Authorization')))return reply({error:'Accesso riservato all’account staff.'},403)
       if(req.method!=='POST'||!req.headers.get('Content-Type')?.startsWith('application/json'))return reply({error:'Richiesta non valida.'},400)
       let data
       try{data=JSON.parse(await bodyText(req,2000000))}catch{fail('Richiesta non valida o troppo grande.')}

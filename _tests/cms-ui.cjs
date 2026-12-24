@@ -24,7 +24,7 @@ const {readFileSync}=require('node:fs')
     const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Content-Type, Authorization'}
     if(url.hostname==='www.gstatic.com')return r.fulfill({contentType:'text/javascript',body:`
       window.firebase=window.firebase||(()=>{
-        const user={emailVerified:true,email:'dev@infohorizon.it',getIdToken:async()=>'test'}
+        const user={emailVerified:false,email:'dev@infohorizon.it',getIdToken:async()=>'test'}
         let change
         const staff={
           async setPersistence(mode){if(mode!=='session')throw Error('wrong persistence')},
