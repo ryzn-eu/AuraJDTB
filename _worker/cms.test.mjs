@@ -70,3 +70,23 @@ test('separate M3U television channels from Veezie-style film sources',async()=>
   assert.equal((await manage(db,'review',{id})).movies[0].kind,'tv')
  }finally{globalThis.fetch=original}
 })
+
+test('Veezie index, multiple hosts, episodes, pagination and cycle',async t=>{
+  const base='https://example.org/'
+  const pages={
+    channel:{movies:base+'movies',series:base+'series'},
+    movies:{items:[{title:'Film',links:base+'embed,'+base+'film.mp4'}],next:base+'more'},
+    more:{items:[{links:base+'other.webm'}],next:base+'movies'},
+    series:{items:[{title:'Serie',isSerieTv:true,url:base+'episodes'}]},
+    episodes:'1x02 - https://example.org/e.m3u8'
+  }
+  t.mock.method(globalThis,'fetch',async url=>{
+    const data=pages[url.slice(base.length)]
+    return typeof data==='string'?new Response(data):Response.json(data)
+  })
+  const {collect}=await import('../cms/catalog.mjs')
+  const result=await collect(base+'channel')
+  assert.deepEqual(result.movies.map(m=>m.title),['Film','other','Serie · 1x02'])
+  assert.equal(result.skipped,1)
+  await assert.rejects(collect(JSON.stringify({items:[{links:base+'embed'}]})),/player esterni/)
+})

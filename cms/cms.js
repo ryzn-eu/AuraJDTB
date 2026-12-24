@@ -90,8 +90,15 @@ document.querySelectorAll('[data-tab]').forEach(button=>{
 function updateKind(){
  const tv=get('kind').value==='tv'
  get('source').placeholder=tv?'#EXTM3U\n#EXTINF:-1 group-title="TV",Canale\nhttps://media.example.org/canale.m3u8':'https://video.example.org/catalogo.json'
+ get('localOption').hidden=tv
+ get('localImport').checked=false
+ get('auto').disabled=false
  get('format').textContent=tv?'Usa una playlist M3U con nomi, gruppi e loghi dei canali TV.':'Uno o più indirizzi HTTPS di cataloghi, uno per riga, oppure una lista di link video diretti.'
  reset()
+}
+get('localImport').onchange=()=>{
+ get('auto').disabled=get('localImport').checked
+ if(get('auto').disabled)get('auto').checked=false
 }
 get('kind').onchange=updateKind
 get('import').oninput=reset
@@ -108,9 +115,15 @@ get('import').onsubmit=e=>{
     if(!file||file.size>1500000)throw Error('Scegli un file fino a 1,5 MB.')
     input.text=await file.text()
   }else input.text=get('source').value
-  const {movies,skipped}=await api('preview',input)
+  let result
+  if(input.kind==='film'&&get('localImport').checked){
+    const reader=await import('./catalog.mjs')
+    result=input.url?await reader.load(input.url):await reader.collect(input.text)
+    delete input.url
+  }else result=await api('preview',input)
+  const {movies,skipped}=result
   if(at!==version)return
-  preview={movies,kind:input.kind,url:input.url||'',auto:mode==='link'&&get('auto').checked,name:get('name').value.trim()}
+  preview={movies,kind:input.kind,url:input.url||'',auto:!!input.url&&get('auto').checked,name:get('name').value.trim()}
   get('count').textContent=movies.length+(input.kind==='tv'?' canali TV · ':' film · ')+skipped+' voci escluse'
   get('items').replaceChildren(...movies.map(m=>element('li',[m.title,m.year,m.genre].filter(Boolean).join(' · '))))
   get('preview').hidden=false;get('preview').scrollIntoView({block:'nearest'})
