@@ -9,7 +9,7 @@ function focusTV(node){
 }
 function move(direction){
  const dialog=activeDialog(),root=dialog||document
- const targets=Array.from(root.querySelectorAll('button:not(:disabled),input,a,video,iframe'))
+ const targets=Array.from(root.querySelectorAll('button:not(:disabled),input,textarea,a,video,iframe'))
   .filter(x=>x.offsetWidth&&x.offsetHeight&&!x.closest('[hidden]'))
  const current=document.activeElement
  if(!targets.includes(current))return focusTV(dialog?targets[0]:view==='Home'?$('#spot .primary'):$('.tile')||query)
@@ -61,6 +61,7 @@ const keyActions={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'rig
 document.addEventListener('keydown',e=>{
  if(e.altKey||e.ctrlKey||e.metaKey)return
  let action=keyActions[e.key]||({10009:'back',461:'back',4:'back',13:'ok',37:'left',38:'up',39:'right',40:'down',179:'toggle'})[e.keyCode]
+ if(e.target.matches("textarea"))return
  if(e.target.matches('input')){
    if(action==='back'){e.preventDefault();e.target.blur();return}
    if(!['up','down'].includes(action))return

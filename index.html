@@ -33,6 +33,7 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
     <button data-nav="La mia lista">La mia lista</button>
   </nav>
   <div class="tools">
+    <button id="channelsOpen" title="I miei canali" aria-label="I miei canali">☷ <span>Canali</span></button>
     <button id="find" aria-label="Cerca" data-icon="search"></button>
     <button id="connect" aria-label="Connetti TV"><i data-icon="cast"></i><span>Connetti TV</span></button>
     <button id="account" aria-label="Accedi" title="Accedi"><i data-icon="user"></i></button>
@@ -84,9 +85,34 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
 <dialog id="control"><button class="close" aria-label="Chiudi">×</button><h2>Telecomando</h2><p id="state"></p><button id="login">Accedi con Google</button><div id="pair" hidden><button id="screen">Usa come TV</button> <button id="phone">Usa come telecomando</button><div id="paircode"></div><div id="buttons" hidden><h3 id="now"></h3><div class="line"><button data-c="rew">−10 s</button><button data-c="toggle">▶ / Ⅱ</button><button data-c="ff">+10 s</button></div><div class="pad"><button data-c="up">↑</button><button data-c="left">←</button><button data-c="ok">OK</button><button data-c="right">→</button><button data-c="down">↓</button></div><div class="line"><button data-c="minus">−</button><button data-c="mute">Audio</button><button data-c="plus">+</button></div><div class="line"><button data-c="back">Indietro</button><button data-c="home">Home</button><button data-c="full">Espandi</button></div></div><p><button id="stop">Disconnetti</button></p></div></dialog>
 
 <script src="library.js"></script>
+<dialog id="channelsBox" aria-labelledby="channelsTitle">
+ <button class="close" aria-label="Chiudi">×</button>
+ <h2 id="channelsTitle">I miei canali</h2>
+ <p>Incolla gli indirizzi HTTPS della lista Veezie, uno per riga. Restano su questo dispositivo. Videoteca cerca i video accessibili. Browser apre il sito qui, se consentito.</p>
+ <textarea id="channelsText" aria-label="Indirizzi dei canali" rows="5" maxlength="50000" placeholder="https://esempio.it/" spellcheck="false"></textarea>
+ <button id="channelsAdd" class="primary">Aggiungi canali</button>
+ <p id="channelsStatus" role="status"></p>
+ <div id="channelResult"></div>
+ <div id="channelsList"></div>
+</dialog>
+<style>
+#channelsOpen{font-size:1.55rem;gap:.3rem}
+#channelsOpen span{font-size:.9rem}
+@media(max-width:1150px){#channelsOpen span{display:none}}
+#channelsBox{width:min(36rem,94vw);padding:clamp(1rem,4vw,2rem)}
+#channelsText{display:block;width:100%;padding:1rem;background:#080817;color:white;border:1px solid #ffffff47;border-radius:.8rem;margin-bottom:1rem;font:inherit;resize:vertical}
+#channelsBox:has(iframe){width:95vw}
+#channelResult iframe{width:100%;height:60vh;border:0;background:white}
+#channelResult button{margin:.25rem;white-space:normal;text-align:left}
+#channelsList a{width:100%}
+#channelsList div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;border-top:1px solid #ffffff30;padding:.7rem 0}
+#channelsList a{color:#decaff;overflow-wrap:anywhere}
+#channelsList button{flex:1;padding:.5rem;font-size:.85rem}
+</style>
+<script type="module" src="channels.js"></script>
 <script src="cinema.js?v=lists3"></script>
 <script src="live.js?v=lists3"></script>
-<script src="navigation.js?v=lists3"></script>
+<script src="navigation.js?v=channels1"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
