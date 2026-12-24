@@ -1,3 +1,4 @@
+import {readChannel} from '../cms/web-library.mjs'
 import {createRemoteJWKSet,jwtVerify} from 'jose'
 
 const admin='dev@infohorizon.it'
@@ -85,6 +86,7 @@ export default {
     const route=new URL(req.url).pathname
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors})
     try{
+      if(route==='/channel'&&req.method==='GET')return reply(await readChannel(new URL(req.url).searchParams.get('url')))
       if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx)
       if(!route.startsWith('/admin/'))return reply({error:'Percorso non valido.'},404)
       if(!await allowed(req.headers.get('Authorization')))return reply({error:'Accesso riservato all’account staff.'},403)

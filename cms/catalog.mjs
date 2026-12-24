@@ -84,7 +84,7 @@ const playable=/\.(mp4|mkv|webm|m3u8|ogv|mov|m4v)(?:[?#]|$)/i
 
 // A Veezie-style channel list can contain a catalogue URL per line.
 // Only consume openly supplied metadata and direct media links, never page scripts.
-function publicPage(text,url){
+export function publicPage(text,url){
   const rows=[]
   const add=entry=>{
     if(!entry||typeof entry!=='object')return

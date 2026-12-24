@@ -90,3 +90,26 @@ test('Veezie index, multiple hosts, episodes, pagination and cycle',async t=>{
   assert.equal(result.skipped,1)
   await assert.rejects(collect(JSON.stringify({items:[{links:base+'embed'}]})),/player esterni/)
 })
+
+test('Channel route restricts URLs, returns title pages separately and detects direct media', async t=>{
+  const root='https://guardoseries.autos/'
+  const detail=root+'serie/example/'
+  const urls=[]
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    urls.push(url)
+    assert.equal(options.redirect,'error')
+    return new Response(url===detail?'<video src="/film.mp4"></video>':
+      '<a href="/serie/example/" oldtitle="Example"></a><a href="https://example.org/serie/other/">Other</a>')
+  })
+  async function get(url){
+    const res=await app.fetch(new Request('https://example.org/channel?url='+encodeURIComponent(url)),{}, {})
+    return res.json()
+  }
+  assert.ok((await get('https://example.org/')).issue)
+  assert.ok((await get(root+'admin')).issue)
+  const data=await get(root)
+  assert.deepEqual(data.titles,[{title:'Example',page:detail}])
+  assert.equal(data.movies.length,0)
+  assert.equal((await get(detail)).movies[0].url,root+'film.mp4')
+  assert.deepEqual(urls,[root+'serie/',detail])
+})

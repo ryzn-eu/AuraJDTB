@@ -50,19 +50,38 @@ function browse(href){
   status.textContent+=' · Alcuni siti impediscono la visualizzazione integrata.'
   result.scrollIntoView({block:'start'})
 }
-async function library(href){
+async function library(href,root=href,title=''){
   const id=start(href)
   status.textContent+=' · Ricerca video…'
   try{
-    const reader=await import('./cms/catalog.mjs')
-    const data=await reader.load(href)
+    const reader=await import('./cms/web-library.mjs')
+    let data
+    if(reader.source(href)){
+      try{
+        const endpoint=new URL('https://aura-tv-cms.dev-ryzn.workers.dev/channel')
+        endpoint.searchParams.set('url',href)
+        const response=await fetch(endpoint,{credentials:'omit',signal:AbortSignal.timeout(10000)})
+        if(!response.ok)throw Error()
+        data=await response.json()
+      }catch{
+        data=await reader.readChannel(href)
+      }
+    }else{
+      const catalog=await import('./cms/catalog.mjs')
+      data=await catalog.load(href)
+    }
     if(id!==selection)return
-    status.textContent=new URL(href).hostname+' · '+data.movies.length+' video'
-    for(const movie of data.movies){
+    if(href!==root)result.append(action('← Videoteca',()=>library(root)))
+    const titles=data.titles||[]
+    status.textContent=(title||new URL(href).hostname)+' · '+(data.issue||(
+      titles.length?titles.length+' schede · Seleziona un titolo per verificare il video':data.movies.length+' video'))
+    if(data.issue)result.append(action('Apri in Browser',()=>browse(href)))
+    for(const item of titles)result.append(action(item.title,()=>library(item.page,root,item.title)))
+    for(const movie of data.movies||[]){
       result.append(action('▶ '+movie.title,()=>{
         let index=files.findIndex(entry=>entry[0]===movie.url)
         if(index<0){
-          includeFilms([movie])
+          includeFilms([{...movie,title:title||movie.title}])
           index=files.length-1
           lastCatalog=null
         }
