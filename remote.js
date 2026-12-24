@@ -19,7 +19,7 @@ function disconnect(){
 }
 function error(){state.textContent='Collegamento non disponibile. Controlla la rete e i permessi Firebase.'}
 auth.onAuthStateChanged(u=>{
- disconnect();$('#account').textContent=u?'Profilo':'Accedi';$('#login').hidden=!!u;$('#pair').hidden=!u;
+ disconnect();$('#account').title=u?'Profilo':'Accedi';$('#account').setAttribute('aria-label',$('#account').title);$('#account').classList.toggle('signed',!!u);$('#login').hidden=!!u;$('#pair').hidden=!u;
  state.textContent=u?'Accesso effettuato · '+(u.displayName||'Google'):'Accedi con lo stesso account Google su entrambi i dispositivi.'
 });
 $('#login').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(error);
@@ -31,11 +31,11 @@ $('#screen').onclick=async()=>{
  try{
  await ref.onDisconnect().remove();await ref.set({created:firebase.database.ServerValue.TIMESTAMP});
  state.textContent='Inserisci questo codice sul telefono';codeBox.textContent=code;
- const update=()=>{if(ref===session)ref.child('screen').set({time:firebase.database.ServerValue.TIMESTAMP,title:films[playing]?.[0]||view}).catch(error)};
+ const update=()=>{if(ref===session)ref.child('screen').set({time:firebase.database.ServerValue.TIMESTAMP,title:liveBox.open?'Horizon Live':films[playing]?.[0]||view}).catch(error)};
  update();expiry=setInterval(update,5000);
  session.child('command').on('value',snap=>{
  const msg=snap.val();if(!msg||ref!==session||Math.abs(Date.now()-msg.time)>20000)return;
- if(msg.action==='pair'){state.textContent='Telecomando connesso';control.close();return}
+ if(msg.action==='pair'){state.textContent='Telecomando connesso';hide(control);return}
  command(msg.action);update()
  },error)
  }catch{disconnect();error()}
