@@ -1,3 +1,4 @@
+import {staffPreview,readChannel} from './sites.mjs'
 import {lookup} from './posters.mjs'
 import {guide} from './guide.mjs'
 import {stations} from './stations.mjs'
@@ -96,6 +97,8 @@ export async function manage(db,route,data){
     return {sources:results}
   }
   const kind=['tv','radio'].includes(data.kind)?data.kind:'film'
+  if(route==='resolve')return readChannel(data.page).catch(()=>({issue:'Pagina non raggiungibile.'}))
+  if(route==='preview'&&kind==='film'){const result=await staffPreview(data);if(result)return result}
   if(route==='preview')return data.url?load(data.url,kind):collect(data.text,kind)
   if(route==='save'){
     const name=label(data.name,80),url=data.url?web(data.url,true):''

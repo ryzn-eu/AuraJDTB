@@ -30,7 +30,7 @@ async function api(action,data={}){
  return result
 }
 function reset(){
- version++;preview=null;get('preview').hidden=true;get('items').replaceChildren()
+ version++;preview=null;get('library').replaceChildren();get('save').hidden=false;get('preview').hidden=true;get('items').replaceChildren()
 }
 function element(tag,text){
  const node=document.createElement(tag);node.textContent=text;return node
@@ -109,7 +109,7 @@ function updateKind(){
  drawSources()
  get('source').placeholder=radio?'#EXTM3U\n#EXTINF:-1,Radio\nhttps://media.example.org/live.mp3':tv?'#EXTM3U\n#EXTINF:-1 group-title="TV",Canale\nhttps://media.example.org/canale.m3u8':'https://video.example.org/catalogo.json'
  get('auto').disabled=false
- get('format').textContent=radio?'Importa una playlist M3U di radio con flussi audio HTTPS, MP3, AAC o HLS.':tv?'Usa una playlist M3U con nomi, gruppi e loghi dei canali TV.':'Uno o più indirizzi HTTPS di cataloghi, uno per riga, oppure una lista di link video diretti.'
+ get('format').textContent=radio?'Importa una playlist M3U di radio con flussi audio HTTPS, MP3, AAC o HLS.':tv?'Usa una playlist M3U con nomi, gruppi e loghi dei canali TV.':'Videoteca dei canali · Siti, cataloghi e video HTTPS.'
  reset()
 }
 const drafts={}
@@ -125,7 +125,62 @@ document.querySelectorAll('[data-kind]').forEach(button=>button.onclick=()=>{
 })
 get('kind').onchange=updateKind
 get('import').oninput=reset
-function editFilms(movies){
+function library(channels){
+ const session=preview,box=get('library')
+ const update=()=>{
+   get('save').hidden=!session.movies.length
+   get('count').textContent=session.movies.length+' film pronti per la bozza'
+ }
+ update()
+ for(const channel of channels){
+   const {host,url,issue,titles=[]}=channel
+   const group=element('details',''),summary=element('summary',host+' · '+(issue||titles.length+(titles.length===1?' scheda':' schede')))
+   group.append(summary);box.append(group)
+   if(url){
+     const link=element('a','Apri sito ↗')
+     link.href=url;link.target='_blank';link.rel='noopener noreferrer'
+     group.append(link)
+   }
+   if(!titles.length)continue
+   const batch=element('button','Verifica tutti'),progress=element('p','')
+   group.append(batch,progress)
+   let checked=0,added=0,running=false
+   const tasks=titles.map(({title,page})=>{
+     const row=element('div',''),link=element('a',title+' ↗'),check=element('button','Verifica video'),note=element('small','')
+     link.href=page;link.target='_blank';link.rel='noopener noreferrer'
+     row.append(link,check,note);group.append(row)
+     const run=async()=>{
+       if(check.disabled||session!==preview)return
+       check.disabled=true;note.textContent='Verifica in corso…'
+       try{
+         const result=await api('resolve',{page})
+         if(session!==preview)return
+         const films=(result.movies||[]).filter(m=>!/trailer|teaser/i.test(m.title+' '+m.url))
+         if(!films.length){note.textContent=result.issue||'Nessun video diretto';return}
+         const streams=[...new Set(films.flatMap(m=>m.streams||[m.url]))]
+         if(session.movies.some(m=>m.url===streams[0])){note.textContent='Già presente';return}
+         session.movies.push({...films[0],title,url:streams[0],streams})
+         added++;note.textContent='Aggiunto alla bozza';update()
+         editFilms([session.movies.at(-1)],true)
+       }catch(e){note.textContent=e.message;check.disabled=false}
+       finally{if(check.disabled)checked++;progress.textContent=checked+' di '+titles.length+' verificate · '+added+' aggiunte'}
+     }
+     check.onclick=run
+     return run
+   })
+   batch.onclick=async()=>{
+     if(running){running=false;batch.disabled=true;return}
+     running=true;batch.textContent='Interrompi'
+     for(const run of tasks){
+       if(!running||session!==preview)break
+       await run()
+     }
+     running=false;batch.disabled=checked===titles.length
+     batch.textContent=batch.disabled?'Verifica completata':'Riprendi verifica'
+   }
+ }
+}
+function editFilms(movies,append=false){
  const session=preview,queue=[]
  const items=movies.map(movie=>{
    const li=element('li',''),title=element('strong',movie.title)
@@ -163,7 +218,8 @@ function editFilms(movies){
    })
    return li
  })
- get('items').replaceChildren(...items)
+ if(append)get('items').append(...items)
+ else get('items').replaceChildren(...items)
  async function next(){
    while(session===preview&&queue.length){
      try{await queue.shift()()}catch{}
@@ -191,12 +247,15 @@ get('import').onsubmit=e=>{
   get('count').textContent=movies.length+(input.kind==='radio'?' stazioni · ':input.kind==='tv'?' canali TV · ':' film · ')+skipped+' voci escluse'
   if(input.kind==='film')editFilms(movies)
   else get('items').replaceChildren(...movies.map(m=>element('li',[m.title,m.year,m.genre].filter(Boolean).join(' · '))))
+  if(result.channels){preview.url='';preview.auto=false;library(result.channels)}
   get('preview').hidden=false;get('preview').scrollIntoView({block:'nearest'})
  })
 }
 get('save').onclick=()=>busy(get('save'),async()=>{
  if(!preview)return
- await api('save',preview)
+ if(!preview.movies.length)return
+ const snapshot={...preview,movies:structuredClone(preview.movies)}
+ await api('save',snapshot)
  get('import').reset();get('kind').value=section;updateKind();await sources()
  notify('Bozza salvata. Seleziona Pubblica per mostrarla su Aura TV.')
 })

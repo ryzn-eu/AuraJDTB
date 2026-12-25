@@ -8,7 +8,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Aura TV · Gestione liste</title>
 <link rel="icon" href="../assets/aura.svg" type="image/svg+xml">
-<link rel="stylesheet" href="cms.css?v=staff15">
+<link rel="stylesheet" href="cms.css?v=staff16">
 </head>
 <body>
 <header><a href="/"><img src="../assets/aura.svg" alt="" width="42" height="42">Aura TV</a><span>Studio</span><button id="logout" hidden>Esci</button></header>
@@ -40,7 +40,7 @@
     <option value="tv">TV · Playlist M3U</option>
    <option value="radio">Radio · M3U</option></select></label>
    <p id="format">Uno o più indirizzi HTTPS di cataloghi, uno per riga, oppure una lista di link video diretti.</p>
-   <p id="webNote">Incolla un indirizzo per riga. Il CMS estrae solo i film con video diretti compatibili. Se manca la copertina, il CMS cerca titolo e anno su Cinemeta. Attendi il caricamento o inserisci la locandina in Modifica scheda. Controlla le schede prima di salvare. Verifica i diritti di diffusione e i titoli prima di pubblicare. Gli indirizzi delle liste restano riservati allo staff.</p>
+   <p id="webNote">Incolla un canale per riga. Apri la videoteca e verifica i video per titolo o in gruppo. Solo i film con video diretto entrano nella bozza. Le schede dei siti restano private e richiedono una nuova scansione per aggiornarsi.</p>
    <label>Nome della raccolta<input id="name" required maxlength="80" placeholder="Es. Nuove uscite"></label>
    <div class="modes">
     <button type="button" data-tab="paste" aria-pressed="true">Incolla</button>
@@ -62,7 +62,7 @@
    <button class="primary" type="submit">Controlla e mostra anteprima</button>
   </form>
   <div id="preview" hidden>
-   <h3 id="count"></h3><ol id="items"></ol>
+   <div id="library"></div><h3 id="count"></h3><ol id="items"></ol>
    <button id="save" class="primary">Salva bozza</button>
   </div>
  </section>
@@ -74,5 +74,5 @@
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script defer src="../firebase-config.js"></script>
-<script defer src="cms.js?v=staff15"></script>
+<script defer src="cms.js?v=staff16"></script>
 </body></html>

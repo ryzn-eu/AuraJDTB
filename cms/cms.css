@@ -48,3 +48,10 @@ input,textarea,select{background:#0b121e;border-color:#344258}
 #items li:has(details){display:flow-root;list-style:none;padding:.75em 0;border-bottom:1px solid #ffffff20}
 #items li img{float:left;width:60px;height:90px;object-fit:cover;margin:0 1rem .5rem 0;border-radius:6px}
 #items li details[open]{clear:both}
+#library details{background:#0b1524;border:1px solid #30445c;border-radius:14px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
+#library summary{cursor:pointer;color:#a6eaff;font-weight:600}
+#library details[open] summary{margin-bottom:14px}
+#library details>div{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px;border-top:1px solid #29394c;padding:10px 0}
+#library button{padding:9px 12px;margin-left:8px;font-size:14px}
+#library small{grid-column:1/-1;color:#acc4db}
+#library a{text-transform:capitalize}
