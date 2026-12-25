@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" width="1200" height="480" role="img" aria-label="AURADIO">
+<defs>
+<linearGradient id="sky" x2="1" y2="1"><stop stop-color="#110828"/><stop offset=".48" stop-color="#321270"/><stop offset="1" stop-color="#081737"/></linearGradient>
+<linearGradient id="pulse"><stop stop-color="#60faff"/><stop offset=".42" stop-color="#b181ff"/><stop offset=".7" stop-color="#ff59bc"/><stop offset="1" stop-color="#ff984b"/></linearGradient>
+<radialGradient id="light"><stop stop-color="#e12cba" stop-opacity=".58"/><stop offset="1" stop-color="#451da3" stop-opacity="0"/></radialGradient>
+<path id="wave" d="M-50 180Q70 -105 246 204T555 235T875 184T1250 202" fill="none" stroke="url(#pulse)" stroke-width="2"/>
+</defs>
+<rect width="1200" height="480" fill="url(#sky)"/>
+<ellipse cx="820" cy="125" rx="520" ry="310" fill="url(#light)"/>
+<g opacity=".36">
+<use href="#wave" transform="translate(0 -80) scale(1 0.99)"/>
+<use href="#wave" transform="translate(0 -72) scale(1 0.97)"/>
+<use href="#wave" transform="translate(0 -64) scale(1 0.95)"/>
+<use href="#wave" transform="translate(0 -56) scale(1 0.93)"/>
+<use href="#wave" transform="translate(0 -48) scale(1 0.91)"/>
+<use href="#wave" transform="translate(0 -40) scale(1 0.89)"/>
+<use href="#wave" transform="translate(0 -32) scale(1 0.87)"/>
+<use href="#wave" transform="translate(0 -24) scale(1 0.85)"/>
+<use href="#wave" transform="translate(0 -16) scale(1 0.83)"/>
+<use href="#wave" transform="translate(0 -8) scale(1 0.81)"/>
+<use href="#wave" transform="translate(0 0) scale(1 0.79)"/>
+<use href="#wave" transform="translate(0 8) scale(1 0.77)"/>
+<use href="#wave" transform="translate(0 16) scale(1 0.75)"/>
+<use href="#wave" transform="translate(0 24) scale(1 0.73)"/>
+<use href="#wave" transform="translate(0 32) scale(1 0.71)"/>
+<use href="#wave" transform="translate(0 40) scale(1 0.69)"/>
+<use href="#wave" transform="translate(0 48) scale(1 0.67)"/>
+<use href="#wave" transform="translate(0 56) scale(1 0.65)"/>
+<use href="#wave" transform="translate(0 64) scale(1 0.63)"/>
+<use href="#wave" transform="translate(0 72) scale(1 0.61)"/>
+<use href="#wave" transform="translate(0 80) scale(1 0.59)"/>
+<use href="#wave" transform="translate(0 88) scale(1 0.57)"/>
+<use href="#wave" transform="translate(0 96) scale(1 0.55)"/>
+<use href="#wave" transform="translate(0 104) scale(1 0.53)"/>
+<use href="#wave" transform="translate(0 112) scale(1 0.51)"/>
+<use href="#wave" transform="translate(0 120) scale(1 0.49)"/>
+<use href="#wave" transform="translate(0 128) scale(1 0.47)"/>
+</g>
+<g stroke="url(#pulse)" stroke-width="12" stroke-linecap="round"><path d="M485 127v10m23-32v54m23-74v94m23-59v24m23-45v66m23-103v140m23-87v34m23-55v76m23-91v106m23-77v48m23-29v10"/></g>
+<text x="600" y="320" fill="white" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="134" letter-spacing="-6">AUR<tspan fill="#ff86cd">A</tspan>DIO</text>
+<text x="608" y="378" text-anchor="middle" fill="#e1d3ff" font-family="Arial,sans-serif" font-size="23" letter-spacing="13">BEAM LIVE</text>
+</svg>

@@ -18,10 +18,11 @@ const paths={
 }
 const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="'+(['play','star'].includes(n)?'currentColor':'none')+'" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="'+paths[n]+'"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(x=>x.innerHTML=icon(x.dataset.icon))
-let fav=read('favorites',[]),historyTV=read('history',{}),view=location.search==='?film'?'Film':location.search==='?tv'?'TV':'Home',playing=-1,slide=0,maxItems=24
+let fav=read('favorites',[]),historyTV=read('history',{}),view=location.search==='?film'?'Film':location.search==='?radio'?'Radio':location.search==='?tv'?'TV':'Home',playing=-1,slide=0,maxItems=24
 const query=$('#query'),hero=$('#hero'),story=$('#story'),liveBox=$('#live')
 const feature=[-1],values=[]
 let category=''
+const isRadio=i=>films[i]?.[3]==='Radio'
 const isTV=i=>films[i]?.[3]==='TV'
 const metadata=i=>[films[i][1],films[i][4],films[i][2]].filter(Boolean).map(escapeTV).join(' · ')
 const art=cover
@@ -69,6 +70,9 @@ function render(){
    if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')
  })
  hero.hidden=!home
+ $('#destinations').hidden=!home
+ $('#auraRadio').hidden=view!=='Radio'||!!q||!!category
+ $('#cinemaChannels').hidden=view!=='Film'
  document.body.classList.toggle('browsing',!home)
  $('#filters').hidden=home||view==='La mia lista'
  const data=values.filter(i=>view==='Cerca'||(view==='La mia lista'?fav.includes(filmKey(i)):films[i][3]===view))
@@ -77,15 +81,16 @@ function render(){
  $('#categories').innerHTML=categories.length>1?['',...categories].map(n=>'<button class="'+(category===n?'active':'')+'" data-filter="'+escapeTV(n)+'">'+escapeTV(n||'Tutti')+'</button>').join(''):''
  if(home){
   featureView()
-  const resume=values.filter(i=>!isTV(i)&&historyTV[filmKey(i)]).sort((a,b)=>historyTV[filmKey(b)].date-historyTV[filmKey(a)].date).slice(0,6)
-  const movies=values.filter(i=>!isTV(i)),channels=values.filter(isTV)
+  const resume=values.filter(i=>!isTV(i)&&!isRadio(i)&&historyTV[filmKey(i)]).sort((a,b)=>historyTV[filmKey(b)].date-historyTV[filmKey(a)].date).slice(0,6)
+  const movies=values.filter(i=>!isTV(i)&&!isRadio(i)),channels=values.filter(isTV)
   catalog.innerHTML=shelf('Continua a guardare',resume)+
-    shelf('Film',movies.slice(0,6),'Film','star')+
-    shelf('Canali TV',channels.slice(0,6),'TV','tv')
+    shelf('Cinema',movies.slice(0,6),'Film','star')+
+    shelf('Canali TV',channels.slice(0,6),'TV','tv')+
+    shelf('Radio',values.filter(isRadio).slice(0,6),'Radio')
  } else {
   const ids=data.filter(i=>(!category||films[i][4]===category)&&(!q||films[i].join(' ').toLowerCase().includes(q)))
   if(view==='Film')ids.sort((a,b)=>Number(films[b][1])-Number(films[a][1]))
-  const name=q?'Risultati':view==='TV'?'Canali TV':view
+  const name=q?'Risultati':view==='TV'?'Canali TV':view==='Film'?'Cinema':view
   const empty=q?'Nessun risultato':view==='La mia lista'?'La tua lista è vuota':view==='TV'?'Nessun canale disponibile':view==='Film'?'Nessun film disponibile':'Nessun contenuto disponibile'
   catalog.innerHTML=shelf(escapeTV(name),ids.slice(0,maxItems))+(ids.length>maxItems?'<button id="moreFilms">Mostra altri</button>':'')||
     '<div class="empty"><h2>'+empty+'</h2><button data-nav="Home">Torna alla Home</button></div>'
@@ -111,13 +116,23 @@ function showStory(i){
  show(story)
 }
 function openFilm(i){
- hide(story);playing=i
+ hide(story)
+ if(additions.get(i)?.directory){
+   $('#channelsOpen').click()
+   document.dispatchEvent(new CustomEvent('aura-directory',{detail:files[i][0]}))
+   return
+ }
+ playing=i
  const [title,year,director,cat,genre]=films[i]
  $('#filmName').textContent=title
+ detail.classList.toggle('audio',isRadio(i))
+ $('#radioArt').hidden=!isRadio(i)
+ $('#radioArt').textContent=isRadio(i)?title:''
+ detail.setAttribute('aria-label',cat)
  $('#info').innerHTML='<div><p>'+[year,genre,director].filter(Boolean).map(escapeTV).join(' · ')+'</p></div>'+favorite(i)
  $('#status').textContent='';show(detail)
- $('#pip').hidden=!document.pictureInPictureEnabled
- v.onloadedmetadata=()=>{if(!isTV(i)&&historyTV[filmKey(i)]&&Number.isFinite(v.duration))v.currentTime=Math.min(v.duration,historyTV[filmKey(i)].t)}
+ $('#pip').hidden=isRadio(i)||!document.pictureInPictureEnabled
+ v.onloadedmetadata=()=>{if(!isTV(i)&&!isRadio(i)&&historyTV[filmKey(i)]&&Number.isFinite(v.duration))v.currentTime=Math.min(v.duration,historyTV[filmKey(i)].t)}
  startVideo(i)
 }
 v.ontimeupdate=()=>{if(playing>=0&&!isTV(playing)&&v.currentTime>3&&v.duration&&Number.isFinite(v.duration)){historyTV[filmKey(playing)]={t:v.currentTime,p:v.currentTime/v.duration,date:Date.now()};write('history',historyTV)}}
@@ -135,6 +150,7 @@ function showControl(){
  if(!window.firebase)$('#state').textContent='Accesso Google non disponibile. Riprova tra poco.'
 }
 $('#connect').onclick=$('#account').onclick=showControl
+$('#cinemaChannels').onclick=()=>$('#channelsOpen').click()
 $('#find').onclick=()=>{navigate('Cerca');query.focus()}
 $('#pip').onclick=async()=>{
  try{if(document.pictureInPictureElement)await document.exitPictureInPicture();else await v.requestPictureInPicture()}

@@ -8,6 +8,12 @@ function disconnect(){
 }
 function error(){state.textContent='Collegamento non disponibile. Controlla la rete e i permessi Firebase.'}
 auth.onAuthStateChanged(u=>{
+ $('#auraRadio span').textContent=u?'▶ Ascolta AURADIO':'Accedi per ascoltare'
+ if(!u&&liveBox.open&&!$('#beamControls').hidden)hide(liveBox)
+ if(u&&control.open&&$('#control h2').textContent==='AURADIO'){
+   hide(control)
+   $('#auraRadio').click()
+ }
  disconnect();$('#account').title=u?'Profilo':'Accedi';$('#account').setAttribute('aria-label',$('#account').title);$('#account').classList.toggle('signed',!!u);$('#login').hidden=!!u;$('#pair').hidden=!u;
  state.textContent=u?'Accesso effettuato · '+(u.displayName||'Google'):'Accedi con lo stesso account Google su entrambi i dispositivi.'
 });

@@ -3,6 +3,7 @@ const escapeTV=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').repla
 const filmKey=i=>additions.get(i)?.id??i
 function cover(i){
  const item=additions.get(i)
+ if(item?.station&&!item.poster)return '<span class="cover station" style="--h:'+item.hue+'"><b>'+escapeTV(films[i][0])+'</b></span>'
  return '<span class="cover">'+(item?.poster?'<img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" src="'+escapeTV(item.poster)+'">':icon('tv'))+'</span>'
 }
 // Keep local favourites and progress independent of a provider's display order.
@@ -11,27 +12,43 @@ function includeFilms(data){
  for(const row of data){
   if(!row||typeof row.title!=='string'||typeof row.url!=='string'||!row.url.startsWith('https://')||seen.has(row.url))continue
   seen.add(row.url)
-  const i=films.length,tv=row.kind==='tv'
-  additions.set(i,{id:'video:'+row.url,poster:typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:''})
-  films.push([row.title,tv?'':row.year||'',row.director||'',tv?'TV':'Film',row.genre||(tv?'Canale TV':'Film')])
+  const i=films.length,tv=row.kind==='tv',radio=row.kind==='radio'
+  additions.set(i,{directory:row.directory===true,station:tv||radio,hue:Array.from(row.title).reduce((a,c)=>a+c.charCodeAt(0)*7,0)%360,id:'video:'+row.url,poster:typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:''})
+  films.push([row.title,tv?'':row.year||'',row.director||'',radio?'Radio':tv?'TV':'Film',row.genre||(tv?'Canale TV':'Film')])
   files.push([row.url])
   values.push(i)
  }
  const prioritize=(a,b)=>Number(!!additions.get(b).poster)-Number(!!additions.get(a).poster)
- const movies=values.filter(i=>!isTV(i)).sort(prioritize)
+ const movies=values.filter(i=>films[i][3]==='Film').sort(prioritize)
  const tv=values.filter(isTV).sort(prioritize)
  feature.splice(1,feature.length,...[movies[0],tv[0],movies[1],tv[1]].filter(i=>i!=null))
  slide=0
 }
-let lastCatalog='[]',checking=false,lastCheck=0
+let national=[],nextUpdate=0
+async function nationalList(){
+ if(national.length&&Date.now()<nextUpdate)return national
+ for(const url of ['https://aura-tv-cms.dev-ryzn.workers.dev/stations','/stations.json']){
+  try{
+   const r=await fetch(url,{credentials:'omit',signal:AbortSignal.timeout(6000)})
+   const rows=await r.json()
+   if(r.ok&&Array.isArray(rows)&&rows.length){
+    national=rows
+    nextUpdate=Date.now()+(url.startsWith('/')?300000:21600000)
+    break
+   }
+  }catch{}
+ }
+ return national
+}
+let lastCatalog='',staffFilms=[],checking=false,lastCheck=0
 async function syncFilms(){
  if(checking||playing>=0||Date.now()-lastCheck<15000)return
  checking=true;lastCheck=Date.now()
  try{
-  const res=await fetch('https://aura-tv-cms.dev-ryzn.workers.dev/films',{credentials:'omit',cache:'no-store',redirect:'error'})
-  if(!res.ok)return
-  const {films:library}=await res.json()
-  if(!Array.isArray(library)||playing>=0||$('dialog[open]'))return
+  const [stations,remote]=await Promise.all([nationalList(),fetch('https://aura-tv-cms.dev-ryzn.workers.dev/films',{credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7000)}).then(r=>r.ok?r.json():null).catch(()=>null)])
+  if(Array.isArray(remote?.films))staffFilms=remote.films
+  if(playing>=0||$('dialog[open]')){lastCheck=0;return}
+  const library=[...staffFilms,...stations]
   const version=JSON.stringify(library)
   if(version===lastCatalog)return
   additions.clear()
@@ -52,7 +69,7 @@ function stopVideo(){
 function getHls(){
  if(!loadHls)loadHls=new Promise((resolve,reject)=>{
     const s=document.createElement('script')
-    s.src='assets/hls.light.min.js'
+    s.src='assets/hls.min.js'
     s.onload=()=>resolve(window.Hls);s.onerror=()=>{loadHls=null;reject(Error('HLS'))}
     document.head.append(s)
  })

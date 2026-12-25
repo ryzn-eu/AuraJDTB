@@ -73,7 +73,24 @@
    await pending
    setFrame(force)
  }
- function openLive(){
+ const radioButton=$('#auraRadio'),controls=$('#beamControls')
+ controls.onclick=()=>{
+   const covered=liveBox.classList.toggle('radioMode')
+   controls.textContent=covered?'Controlli BEAM':'Torna alla copertina'
+ }
+ radioButton.onclick=()=>{
+   if(window.firebase?.apps?.length&&firebase.auth().currentUser)return openLive(true)
+   showControl()
+   $('#control h2').textContent='AURADIO'
+   $('#state').textContent=window.firebase?.apps?.length?'Accedi con Google per ascoltare la stazione privata.':'Accesso momentaneamente non disponibile. Riprova tra poco.'
+   control.addEventListener('close',()=>{$('#control h2').textContent='Telecomando'},{once:true})
+ }
+ function openLive(radio=false){
+   liveBox.classList.toggle('radioMode',radio)
+   controls.hidden=!radio
+   controls.textContent='Controlli BEAM'
+   $('#live strong').textContent=radio?'AURADIO':'Horizon Live'
+   liveBox.setAttribute('aria-label',radio?'AURADIO':'Horizon Live')
    hide(story);show(liveBox)
    setFrame()
    refresh()

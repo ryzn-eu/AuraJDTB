@@ -1,0 +1,218 @@
+[
+  {
+    "kind": "tv",
+    "title": "Rete 4",
+    "url": "https://live02-seg.msf.cdn.mediaset.net/live/ch-r4/r4-clr.isml/index.m3u8",
+    "genre": "Mediaset"
+  },
+  {
+    "kind": "tv",
+    "title": "Canale 5",
+    "url": "https://live02-seg.msf.cdn.mediaset.net/live/ch-c5/c5-clr.isml/index.m3u8",
+    "genre": "Mediaset"
+  },
+  {
+    "kind": "tv",
+    "title": "Italia 1",
+    "url": "https://live02-seg.msf.cdn.mediaset.net/live/ch-i1/i1-clr.isml/index.m3u8",
+    "genre": "Mediaset"
+  },
+  {
+    "kind": "tv",
+    "title": "20 Mediaset",
+    "url": "https://live02-seg.msf.cdn.mediaset.net/live/ch-lb/lb-clr.isml/index.m3u8",
+    "genre": "Mediaset"
+  },
+  {
+    "kind": "tv",
+    "title": "Iris",
+    "url": "https://live02-seg.msf.cdn.mediaset.net/live/ch-ki/ki-clr.isml/index.m3u8",
+    "genre": "Mediaset"
+  },
+  {
+    "kind": "tv",
+    "title": "TwentySeven",
+    "url": "https://live02-seg.msf.cdn.mediaset.net/live/ch-ts/ts-clr.isml/index.m3u8",
+    "genre": "Mediaset"
+  },
+  {
+    "kind": "tv",
+    "title": "La5",
+    "url": "https://live02-seg.msf.cdn.mediaset.net/live/ch-ka/ka-clr.isml/index.m3u8",
+    "genre": "Mediaset"
+  },
+  {
+    "kind": "tv",
+    "title": "Cine34",
+    "url": "https://live02-seg.msf.cdn.mediaset.net/live/ch-b6/b6-clr.isml/index.m3u8",
+    "genre": "Mediaset"
+  },
+  {
+    "kind": "tv",
+    "title": "Focus",
+    "url": "https://live02-seg.msf.cdn.mediaset.net/live/ch-fu/fu-clr.isml/index.m3u8",
+    "genre": "Mediaset"
+  },
+  {
+    "kind": "tv",
+    "title": "Top Crime",
+    "url": "https://live02-seg.msf.cdn.mediaset.net/live/ch-lt/lt-clr.isml/index.m3u8",
+    "genre": "Mediaset"
+  },
+  {
+    "kind": "tv",
+    "title": "Boing",
+    "url": "https://live02-seg.msf.cdn.mediaset.net/live/ch-kb/kb-clr.isml/index.m3u8",
+    "genre": "Mediaset"
+  },
+  {
+    "kind": "tv",
+    "title": "Cartoonito",
+    "url": "https://live02-seg.msf.cdn.mediaset.net/live/ch-la/la-clr.isml/index.m3u8",
+    "genre": "Mediaset"
+  },
+  {
+    "kind": "tv",
+    "title": "Italia 2",
+    "url": "https://live02-seg.msf.cdn.mediaset.net/live/ch-i2/i2-clr.isml/index.m3u8",
+    "genre": "Mediaset"
+  },
+  {
+    "kind": "tv",
+    "title": "Mediaset Extra",
+    "url": "https://live02-seg.msf.cdn.mediaset.net/live/ch-kq/kq-clr.isml/index.m3u8",
+    "genre": "Mediaset"
+  },
+  {
+    "kind": "tv",
+    "title": "Nove",
+    "url": "https://streaming.aurora.enhanced.live/live/mpc/enl0eG1mLmVncmVzcy5mZDJ2eHI=/out/v1/IT_SIMULCAST/NOVE/CMAF/index.m3u8",
+    "genre": "Warner Bros. Discovery"
+  },
+  {
+    "kind": "tv",
+    "title": "Real Time",
+    "url": "https://streaming.aurora.enhanced.live/live/mpc/enl0eG1mLmVncmVzcy5mZDJ2eHI=/out/v1/IT_SIMULCAST/REALTIME/CMAF/index.m3u8",
+    "genre": "Warner Bros. Discovery"
+  },
+  {
+    "kind": "tv",
+    "title": "DMAX",
+    "url": "https://streaming.aurora.enhanced.live/live/mpc/enl0eG1mLmVncmVzcy5mZDJ2eHI=/out/v1/IT_SIMULCAST/DMAX/CMAF/index.m3u8",
+    "genre": "Warner Bros. Discovery"
+  },
+  {
+    "kind": "tv",
+    "title": "Food Network",
+    "url": "https://streaming.aurora.enhanced.live/live/mpc/enl0eG1mLmVncmVzcy5mZDJ2eHI=/out/v1/IT_SIMULCAST/FOODNETWORK/CMAF/index.m3u8",
+    "genre": "Warner Bros. Discovery"
+  },
+  {
+    "kind": "tv",
+    "title": "Giallo",
+    "url": "https://streaming.aurora.enhanced.live/live/mpc/enl0eG1mLmVncmVzcy5mZDJ2eHI=/out/v1/IT_SIMULCAST/GIALLO/CMAF/index.m3u8",
+    "genre": "Warner Bros. Discovery"
+  },
+  {
+    "kind": "tv",
+    "title": "HGTV",
+    "url": "https://streaming.aurora.enhanced.live/live/mpc/enl0eG1mLmVncmVzcy5mZDJ2eHI=/out/v1/IT_SIMULCAST/HGTV/CMAF/index.m3u8",
+    "genre": "Warner Bros. Discovery"
+  },
+  {
+    "kind": "tv",
+    "title": "Discovery Turbo",
+    "url": "https://streaming.aurora.enhanced.live/live/mpc/enl0eG1mLmVncmVzcy5mZDJ2eHI=/out/v1/IT_SIMULCAST/TURBO/CMAF/index.m3u8",
+    "genre": "Warner Bros. Discovery"
+  },
+  {
+    "kind": "tv",
+    "title": "Discovery Channel",
+    "url": "https://streaming.aurora.enhanced.live/live/mpc/enl0eG1mLmVncmVzcy5mZDJ2eHI=/out/v1/IT_SIMULCAST/DISCOVERYCHANNEL/CMAF/index.m3u8",
+    "genre": "Warner Bros. Discovery"
+  },
+  {
+    "kind": "tv",
+    "title": "Super!",
+    "url": "https://495c5a85d9074f29acffeaea9e0215eb.msvdn.net/super/super_main/super_main_hbbtv/playlist.m3u8",
+    "genre": "Paramount"
+  },
+  {
+    "kind": "radio",
+    "title": "Radio Italia",
+    "url": "https://radioitaliasmi.akamaized.net/hls/live/2093120/RISMI/stream01/streamPlaylist.m3u8",
+    "genre": "Musica italiana"
+  },
+  {
+    "kind": "radio",
+    "title": "Radio Deejay",
+    "url": "https://4c4b867c89244861ac216426883d1ad0.msvdn.net/radiodeejay/radiodeejay/play1.m3u8",
+    "genre": "Pop"
+  },
+  {
+    "kind": "radio",
+    "title": "RTL 102.5",
+    "url": "https://dd782ed59e2a4e86aabf6fc508674b59.msvdn.net/live/S97044836/tbbP8T1ZRPBL/playlist_audio.m3u8",
+    "genre": "Pop"
+  },
+  {
+    "kind": "radio",
+    "title": "RDS",
+    "url": "https://stream.rds.radio/audio/rds.stream_aac/playlist.m3u8",
+    "genre": "Pop"
+  },
+  {
+    "kind": "radio",
+    "title": "Radio 105",
+    "url": "https://icecast.unitedradio.it/Radio105.mp3",
+    "genre": "Pop"
+  },
+  {
+    "kind": "radio",
+    "title": "R101",
+    "url": "https://icecast.unitedradio.it/r101",
+    "genre": "Pop"
+  },
+  {
+    "kind": "radio",
+    "title": "Virgin Radio",
+    "url": "https://icecast.unitedradio.it/Virgin.mp3",
+    "genre": "Rock"
+  },
+  {
+    "kind": "radio",
+    "title": "Radiofreccia",
+    "url": "https://dd782ed59e2a4e86aabf6fc508674b59.msvdn.net/live/S3160845/0tuSetc8UFkF/playlist_audio.m3u8",
+    "genre": "Rock"
+  },
+  {
+    "kind": "radio",
+    "title": "Virgin Classic Rock",
+    "url": "https://icy.unitedradio.it/VirginRockClassics.mp3",
+    "genre": "Rock"
+  },
+  {
+    "kind": "radio",
+    "title": "m2o",
+    "url": "https://4c4b867c89244861ac216426883d1ad0.msvdn.net/radiom2o/radiom2o/master_ma.m3u8",
+    "genre": "Dance"
+  },
+  {
+    "kind": "radio",
+    "title": "Radio Monte Carlo",
+    "url": "https://icecast.unitedradio.it/RMC.mp3",
+    "genre": "Classici"
+  },
+  {
+    "kind": "radio",
+    "title": "Radio Capital",
+    "url": "https://4c4b867c89244861ac216426883d1ad0.msvdn.net/radiocapital/radiocapital/master_ma.m3u8",
+    "genre": "Classici"
+  },
+  {
+    "kind": "radio",
+    "title": "Radio Sportiva",
+    "url": "https://sportiva.inmystream.it/stream/sportiva",
+    "genre": "Sport"
+  }
+]

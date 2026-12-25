@@ -35,8 +35,20 @@ function reset(){
 function element(tag,text){
  const node=document.createElement(tag);node.textContent=text;return node
 }
+let allSources=[],builtins=[]
+fetch('/stations.json').then(r=>r.json()).then(rows=>{builtins=rows;showDefaults()}).catch(()=>{})
+function showDefaults(){
+ const kind=get('kind').value
+ get('included').hidden=kind==='film'
+ get('builtins').textContent=builtins.filter(r=>r.kind===kind).map(r=>r.title).join(' · ')
+}
 async function sources(){
  const data=await api('sources')
+ allSources=data.sources
+ drawSources()
+}
+function drawSources(){
+ const data={sources:allSources.filter(row=>(row.kind||'film')===get('kind').value)}
  const box=get('sources')
  box.replaceChildren()
  if(!data.sources.length)box.append(element('p','Non hai ancora importato liste.'))
@@ -44,7 +56,7 @@ async function sources(){
    const item=document.createElement('article')
    item.dataset.live=String(!!row.published)
    item.append(element('small',row.published?'Pubblicata':'Bozza privata'),element('h3',row.name),
-     element('p',row.count+(row.kind==='tv'?' canali TV · ':' film · ')+new Date(row.updated).toLocaleString('it-IT')+(row.auto?' · Automatica':'')))
+     element('p',row.count+(row.kind==='radio'?' stazioni · ':row.kind==='tv'?' canali TV · ':' film · ')+new Date(row.updated).toLocaleString('it-IT')+(row.auto?' · Automatica':'')))
    if(row.issue)item.append(element('p',row.issue))
    const actions=document.createElement('div')
    actions.className='actions'
@@ -88,18 +100,35 @@ document.querySelectorAll('[data-tab]').forEach(button=>{
  }
 })
 function updateKind(){
- const tv=get('kind').value==='tv'
- get('source').placeholder=tv?'#EXTM3U\n#EXTINF:-1 group-title="TV",Canale\nhttps://media.example.org/canale.m3u8':'https://video.example.org/catalogo.json'
- get('localOption').hidden=tv
+ const kind=get('kind').value,tv=kind==='tv',radio=kind==='radio'
+ document.querySelectorAll('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kind===kind)))
+ get('webNote').hidden=tv||radio
+ get('importTitle').textContent=radio?'Radio · Playlist M3U':tv?'TV · Playlist M3U':'Cinema · Film Veezie.st'
+ get('sourcesTitle').textContent=radio?'Le tue radio':tv?'Le tue liste TV':'Le tue liste film'
+ showDefaults()
+ drawSources()
+ get('source').placeholder=radio?'#EXTM3U\n#EXTINF:-1,Radio\nhttps://media.example.org/live.mp3':tv?'#EXTM3U\n#EXTINF:-1 group-title="TV",Canale\nhttps://media.example.org/canale.m3u8':'https://video.example.org/catalogo.json'
+ get('localOption').hidden=tv||radio
  get('localImport').checked=false
  get('auto').disabled=false
- get('format').textContent=tv?'Usa una playlist M3U con nomi, gruppi e loghi dei canali TV.':'Uno o più indirizzi HTTPS di cataloghi, uno per riga, oppure una lista di link video diretti.'
+ get('format').textContent=radio?'Importa una playlist M3U di radio con flussi audio HTTPS, MP3, AAC o HLS.':tv?'Usa una playlist M3U con nomi, gruppi e loghi dei canali TV.':'Uno o più indirizzi HTTPS di cataloghi, uno per riga, oppure una lista di link video diretti.'
  reset()
 }
 get('localImport').onchange=()=>{
  get('auto').disabled=get('localImport').checked
  if(get('auto').disabled)get('auto').checked=false
 }
+const drafts={}
+let section='film'
+document.querySelectorAll('[data-kind]').forEach(button=>button.onclick=()=>{
+ const fields=['name','url','source']
+ drafts[section]=fields.map(id=>get(id).value)
+ section=button.dataset.kind
+ fields.forEach((id,i)=>get(id).value=drafts[section]?.[i]||'')
+ get('file').value=''
+ get('kind').value=section
+ updateKind()
+})
 get('kind').onchange=updateKind
 get('import').oninput=reset
 get('import').onsubmit=e=>{
@@ -117,14 +146,14 @@ get('import').onsubmit=e=>{
   }else input.text=get('source').value
   let result
   if(input.kind==='film'&&get('localImport').checked){
-    const reader=await import('./catalog.mjs')
+    const reader=await import('./catalog.mjs?v=media10')
     result=input.url?await reader.load(input.url):await reader.collect(input.text)
     delete input.url
   }else result=await api('preview',input)
   const {movies,skipped}=result
   if(at!==version)return
   preview={movies,kind:input.kind,url:input.url||'',auto:!!input.url&&get('auto').checked,name:get('name').value.trim()}
-  get('count').textContent=movies.length+(input.kind==='tv'?' canali TV · ':' film · ')+skipped+' voci escluse'
+  get('count').textContent=movies.length+(input.kind==='radio'?' stazioni · ':input.kind==='tv'?' canali TV · ':' film · ')+skipped+' voci escluse'
   get('items').replaceChildren(...movies.map(m=>element('li',[m.title,m.year,m.genre].filter(Boolean).join(' · '))))
   get('preview').hidden=false;get('preview').scrollIntoView({block:'nearest'})
  })
@@ -132,7 +161,7 @@ get('import').onsubmit=e=>{
 get('save').onclick=()=>busy(get('save'),async()=>{
  if(!preview)return
  await api('save',preview)
- get('import').reset();updateKind();await sources()
+ get('import').reset();get('kind').value=section;updateKind();await sources()
  notify('Bozza salvata. Seleziona Pubblica per mostrarla su Aura TV.')
 })
 async function start(){
@@ -152,7 +181,7 @@ async function start(){
  submit.disabled=false
  get('logout').onclick=()=>auth.signOut().catch(error)
  auth.onAuthStateChanged(async user=>{
-   account=user;get('import').reset();updateKind();get('sources').replaceChildren()
+   account=user;allSources=[];section='film';for(const key of Object.keys(drafts))delete drafts[key];get('import').reset();updateKind();get('sources').replaceChildren()
    get('workspace').hidden=true;get('login').hidden=false;get('logout').hidden=!user
    if(!user)return
    if(user.email?.toLowerCase()!=='dev@infohorizon.it'){

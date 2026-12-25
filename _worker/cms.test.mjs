@@ -113,3 +113,23 @@ test('Channel route restricts URLs, returns title pages separately and detects d
   assert.equal((await get(detail)).movies[0].url,root+'film.mp4')
   assert.deepEqual(urls,[root+'serie/',detail])
 })
+
+test('Radio accepts MP3 and AAC streams and keeps TV distinct',async()=>{
+ const text='#EXTM3U\n#EXTINF:-1,Radio test\nhttps://audio.example.org/test.mp3\nhttps://audio.example.org/two.aac'
+ const r=await manage(null,'preview',{text,kind:'radio'})
+ assert.deepEqual(r.movies.map(x=>x.kind),['radio','radio'])
+ assert.throws(()=>parse(text,'tv'))
+})
+test('Station defaults are national, unique and resilient to unrelated updates',async()=>{
+ const {refreshRows}=await import('./stations.mjs')
+ const rows=refreshRows('#EXTINF:-1 tvg-id="Rai3.it@SD",Rai 3\nhttps://example.org/rai.m3u8',[])
+ assert.equal(rows.filter(x=>x.kind==='tv').length,23)
+ assert.equal(rows.filter(x=>x.kind==='radio').length,13)
+ assert.equal(new Set(rows.map(x=>x.url)).size,rows.length)
+ assert.ok(rows.every(x=>x.url.startsWith('https://')&&!/rai 3|tgcom|news|regionale/i.test(x.title)))
+})
+test('Recognized Veezie roots are directories, not video streams',async()=>{
+ const r=await manage(null,'preview',{kind:'film',text:'https://eurostream.ing/\nhttps://guardoseries.autos/'})
+ assert.equal(r.movies.length,2)
+ assert.ok(r.movies.every(x=>x.directory))
+})

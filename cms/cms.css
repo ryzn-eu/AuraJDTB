@@ -32,3 +32,8 @@ ol{font-size:.95rem;color:#d4d0e6;max-height:300px;overflow:auto;padding-left:1.
 @media(max-width:780px){.columns{grid-template-columns:1fr}header{height:70px;margin-bottom:2rem}#login{margin-top:5vh}}
 
 select{display:block;width:100%;margin-top:8px;background:#242039;border-color:#514784}
+#sections{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(5px,1vw,16px);margin:1.5rem 0}
+#sections button{display:block;text-align:left;padding:clamp(.65rem,2vw,1.4rem);font-size:clamp(1rem,3vw,1.7rem);border-radius:16px;background:#1a1930;border:1px solid #ffffff24}
+#sections small{display:block;color:#ede8ff;font-size:clamp(.66rem,1.6vw,.93rem);margin-top:.3rem;letter-spacing:0;text-transform:none}
+#sections button[aria-pressed=true]{background:linear-gradient(115deg,#6436c8,#932777);border-color:#e1bbff}
+#included{margin:1em 0}

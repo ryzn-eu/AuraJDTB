@@ -8,14 +8,14 @@
 <meta name="referrer" content="no-referrer">
 <title>Aura TV · Gestione liste</title>
 <link rel="icon" href="../assets/aura.svg" type="image/svg+xml">
-<link rel="stylesheet" href="cms.css?v=staff4">
+<link rel="stylesheet" href="cms.css?v=studio9">
 </head>
 <body>
 <header><a href="/"><img src="../assets/aura.svg" alt="" width="42" height="42">Aura TV</a><span>Studio</span><button id="logout" hidden>Esci</button></header>
 <main>
 <section id="login">
  <small>Aura TV · CMS</small><h1>Accesso staff</h1>
- <p>Inserisci le credenziali dello staff per gestire le liste di film e canali TV.</p>
+ <p>Inserisci le credenziali dello staff per gestire Cinema · Veezie.st, TV · M3U e Radio · M3U.</p>
  <form id="credentials" method="post">
   <label>Email staff<input type="email" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
   <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
@@ -25,17 +25,22 @@
 </section>
 <div id="workspace" hidden>
  <small>Aura TV / CMS</small><h1>Gestione liste</h1>
+ <nav id="sections" aria-label="Raccolte">
+ <button data-kind="film" aria-pressed="true">Cinema<small>Film · Veezie.st</small></button>
+ <button data-kind="tv" aria-pressed="false">TV<small>Canali · M3U</small></button>
+ <button data-kind="radio" aria-pressed="false">Radio<small>Stazioni · M3U</small></button>
+ </nav>
  <div class="columns">
  <section>
-  <h2>Importa una lista</h2>
-  <p>Carica solo video di cui puoi autorizzare la diffusione. Il salvataggio crea una bozza privata.</p>
+  <h2 id="importTitle">Film · Veezie.st</h2>
+  <p>Carica solo contenuti di cui puoi autorizzare la diffusione. Il salvataggio crea una bozza privata.</p>
   <form id="import">
-   <label>Destinazione<select id="kind">
+   <label hidden>Destinazione<select id="kind">
     <option value="film">Film · Lista Veezie.st</option>
     <option value="tv">TV · Playlist M3U</option>
-   </select></label>
+   <option value="radio">Radio · M3U</option></select></label>
    <p id="format">Uno o più indirizzi HTTPS di cataloghi, uno per riga, oppure una lista di link video diretti.</p>
-   <p>Hai una lista di siti Veezie? Per salvarli sul dispositivo vai su <a href="/">Aura TV</a> e seleziona ☷ Canali. Il CMS importa solo contenuti con video compatibili.</p>
+   <p id="webNote">Incolla un indirizzo per riga. I siti Veezie.st riconosciuti aprono la Videoteca. La riproduzione dipende dalla disponibilità di video compatibili.</p>
    <label class="row" id="localOption"><input type="checkbox" id="localImport">Importa Veezie nel browser come copia singola. Le fonti devono consentire accesso CORS. Nessuna sincronizzazione.</label>
    <label>Nome della raccolta<input id="name" required maxlength="80" placeholder="Es. Nuove uscite"></label>
    <div class="modes">
@@ -62,7 +67,7 @@
    <button id="save" class="primary">Salva bozza</button>
   </div>
  </section>
- <section><h2>Le tue fonti</h2><p>Solo le raccolte pubblicate appaiono in <a href="/?film">Film</a> o <a href="/?tv">TV</a>. Le modifiche possono richiedere un minuto.</p><div id="sources"></div></section>
+ <section><h2 id="sourcesTitle">Le tue fonti</h2><details id="included" hidden><summary>Lista nazionale automatica</summary><p id="builtins"></p></details><p>Solo le raccolte pubblicate appaiono in <a href="/?film">Film</a> , <a href="/?tv">TV</a> o <a href="/?radio">Radio</a>. Le modifiche possono richiedere un minuto.</p><div id="sources"></div></section>
  </div>
 </div>
 <p id="message" role="status" hidden></p>
@@ -70,5 +75,5 @@
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script defer src="../firebase-config.js"></script>
-<script defer src="cms.js?v=channels1"></script>
+<script defer src="cms.js?v=studio9"></script>
 </body></html>

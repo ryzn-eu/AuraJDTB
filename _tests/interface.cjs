@@ -16,6 +16,7 @@ const channel='https://beamstream.gg/76639a48-3792-464d-b309-66497d7ccd54'
   p.on('pageerror',e=>issues.push(e.message))
   await p.route('**/*',r=>{
    const url=r.request().url()
+   if(url.endsWith('/stations.json'))return r.fulfill({json:[]})
    if(url==='https://aura-tv-cms.dev-ryzn.workers.dev/films')return r.fulfill({json:{films:[
      {title:'Test film',url:'https://example.org/a.mp4',director:'Regista',kind:'film'},
      {title:'Test TV',url:'https://example.org/tv.m3u8',kind:'tv'}

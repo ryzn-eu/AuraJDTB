@@ -135,3 +135,7 @@ el('channelsAdd').onclick=()=>{
   const added=next.length-channels.length
   if(save(next,'Aggiunti '+added+' · Duplicati '+(urls.length-added)+' · Esclusi '+(lines.length-urls.length)))input.value=''
 }
+
+document.addEventListener('aura-directory',event=>{
+ if(el('channelsBox').open)library(event.detail)
+})

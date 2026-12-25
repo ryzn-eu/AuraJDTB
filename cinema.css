@@ -251,3 +251,24 @@ dialog.theater.large,dialog.theater:fullscreen{height:100vh}
  #hero.solo #backdrop{background-position:75% top}
  nav button{font-size:clamp(.72rem,3.35vw,.96rem)}
 }
+#destinations{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(7px,1.3vw,24px);margin:0 var(--pad) 3rem;position:relative}
+#destinations button{display:block;text-align:left;padding:clamp(.65rem,1.6vw,1.8rem);border-radius:1rem;font-size:clamp(1.05rem,2.2vw,2rem);font-weight:700;background:radial-gradient(ellipse at 98% 130%,#f954a9,transparent 65%),#391750;border:1px solid #ffffff20}
+#destinations button:nth-child(2){background:radial-gradient(ellipse at 98% 130%,#36cedf,transparent 65%),#142b66}
+#destinations button:last-child{background:radial-gradient(ellipse at 98% 130%,#af77ff,transparent 65%),#371974}
+#destinations small{display:block;font-size:clamp(.6rem,1vw,.89rem);font-weight:500;opacity:.86;margin-bottom:.3rem}
+#cinemaChannels,#auraRadio{margin:0 var(--pad) 2.8rem}
+#auraRadio{display:flex;padding:0;position:relative;overflow:hidden;border-radius:1rem;justify-content:center;align-items:center;width:calc(100% - 2 * var(--pad));background:linear-gradient(130deg,#180b3f,#100d25)}
+#auraRadio img{width:55%;max-height:300px;object-fit:contain}
+#auraRadio span{padding:1em 1.4em;background:white;color:#1b1033;border-radius:2em}
+.station{background:radial-gradient(circle at 85% 15%,hsl(var(--h) 85% 58%),transparent 65%),linear-gradient(135deg,hsl(var(--h) 64% 30%),#13152b)}
+.station b{font-size:clamp(1.45rem,2vw,2.45rem);letter-spacing:-.05em;line-height:1;text-align:center;padding:0 6% 12%;overflow-wrap:anywhere;max-width:100%}
+.tile:has(.station) .caption strong{display:none}
+#hero .station b{display:none}
+#radioArt{display:grid;place-items:center;min-height:32vh;background:radial-gradient(ellipse at bottom,#923394,#241453 60%,#11112b);font-size:clamp(2rem,6vw,5rem);font-weight:800;text-align:center;letter-spacing:-.04em;border-radius:1rem}
+#detail.audio video{height:60px;aspect-ratio:auto;object-fit:cover}
+#live.radioMode #screenBox:after{content:"";position:absolute;inset:0;background:#140c30 url(assets/auradio.svg) center/contain no-repeat;pointer-events:none}
+#live.radioMode #screenBox:has(#liveStatus:not([hidden])):after{display:none}
+#live.radioMode [data-full]{display:none}
+#beamControls{font-size:.85rem}
+@media(min-width:801px) and (max-width:1150px){#top{gap:1vw}nav{gap:1.2vw}nav button{font-size:.81rem}.tools{gap:.4rem}#connect span{display:none}}
+@media(max-width:800px){nav{gap:.5rem;overflow:auto;scrollbar-width:none;justify-content:space-between}nav button{font-size:clamp(.65rem,2.95vw,.9rem)}#destinations button{min-width:0}#auraRadio{flex-direction:column;padding-bottom:1em}#auraRadio img{width:100%}#auraRadio span{font-size:.85rem}.tools{gap:.4rem}#hero.solo{height:clamp(415px,65svh,600px)}}

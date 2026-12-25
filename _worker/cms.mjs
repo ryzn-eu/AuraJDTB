@@ -1,3 +1,4 @@
+import {stations} from './stations.mjs'
 import {readChannel} from '../cms/web-library.mjs'
 import {createRemoteJWKSet,jwtVerify} from 'jose'
 
@@ -56,7 +57,7 @@ export async function manage(db,route,data){
     const {results}=await db.prepare("SELECT id,name,json_array_length(movies) AS count,json_extract(movies,'$[0].kind') AS kind,published,auto,updated,issue,url<>'' AS linked FROM sources ORDER BY updated DESC").all()
     return {sources:results}
   }
-  const kind=data.kind==='tv'?'tv':'film'
+  const kind=['tv','radio'].includes(data.kind)?data.kind:'film'
   if(route==='preview')return data.url?load(data.url,kind):collect(data.text,kind)
   if(route==='save'){
     const name=label(data.name,80),url=data.url?web(data.url,true):''
@@ -86,6 +87,7 @@ export default {
     const route=new URL(req.url).pathname
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors})
     try{
+      if(route==='/stations'&&req.method==='GET')return await stations(req,ctx,cors)
       if(route==='/channel'&&req.method==='GET')return reply(await readChannel(new URL(req.url).searchParams.get('url')))
       if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx)
       if(!route.startsWith('/admin/'))return reply({error:'Percorso non valido.'},404)
