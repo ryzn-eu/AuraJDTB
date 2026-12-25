@@ -154,6 +154,47 @@ function hide(dialog){
  if(dialog.close)dialog.close()
  else {dialog.removeAttribute('open');dialog.open=false;dialog.dispatchEvent(new Event('close'))}
 }
+async function loadTitle(i,box){
+ const item=additions.get(i)
+ const message=document.createElement('p')
+ message.textContent='Ricerca episodi e video…'
+ box.append(message)
+ const url='https://aura-tv-cms.dev-ryzn.workers.dev/media?id='+encodeURIComponent(item.playId)
+ const load=async path=>{
+   const res=await fetch(path,{credentials:'omit',signal:AbortSignal.timeout(22000)})
+   if(!res.ok)throw Error()
+   return res.json()
+ }
+ const use=data=>{
+   if(!box.isConnected||!story.open)return
+   const streams=(data.streams||[]).filter(s=>typeof s==='string'&&s.startsWith('https://'))
+   if(!streams.length){message.textContent='Video non disponibile dalla fonte.';return}
+   files[i]=streams
+   message.textContent=''
+   const play=document.createElement('button')
+   play.className='primary';play.textContent='▶ Guarda';play.dataset.start=i
+   message.append(play)
+ }
+ try{
+   const data=await load(url)
+   if(!data.episodes?.length)return use(data)
+   const select=document.createElement('select')
+   select.setAttribute('aria-label','Stagione ed episodio')
+   select.className='primary'
+   data.episodes.forEach((name,n)=>select.add(new Option(name,n)))
+   box.insertBefore(select,message)
+   let request=0
+   select.onchange=async()=>{
+     const seq=++request
+     message.textContent='Ricerca video…'
+     try{
+       const result=await load(url+'&episode='+select.value)
+       if(seq===request)use(result)
+     }catch{if(seq===request)message.textContent='Episodio non disponibile.'}
+   }
+   select.onchange()
+ }catch{message.textContent='Fonte non raggiungibile. Riprova più tardi.'}
+}
 function showStory(i){
  const item=additions.get(i)
  if(!item)return
@@ -162,8 +203,9 @@ function showStory(i){
    '<h2>'+escapeTV(films[i][0])+'</h2><p>'+info+'</p>'+
    (item.description?'<p class="synopsis">'+escapeTV(item.description)+'</p>':'')+
    (item.cast?'<p>Cast · '+escapeTV(item.cast)+'</p>':'')+
-   '<div class="line"><button class="primary" data-start="'+i+'">'+icon('play')+'Guarda</button>'+favorite(i)+'</div></div></div>'
+   '<div class="line">'+(item.pending?'<div id="episodeBox"></div>':'<button class="primary" data-start="'+i+'">'+icon('play')+'Guarda</button>')+favorite(i)+'</div></div></div>'
  show(story)
+ if(item.pending)loadTitle(i,$('#episodeBox'))
 }
 function openFilm(i){
  hide(story)

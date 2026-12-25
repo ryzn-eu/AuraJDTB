@@ -66,7 +66,7 @@ function drawSources(){
    review.onclick=()=>busy(review,async()=>{
      if(list.hidden){
        const data=await api('review',{id:row.id})
-       list.replaceChildren(...data.movies.map(m=>element('li',[m.title,m.year,m.genre].filter(Boolean).join(' · '))))
+       list.replaceChildren(...data.movies.map(m=>element('li',[m.title,m.year,m.pending?'Ricerca automatica':m.genre].filter(Boolean).join(' · '))))
      }
      list.hidden=!list.hidden
      review.textContent=list.hidden?'Vedi titoli':'Nascondi titoli'
@@ -127,9 +127,10 @@ get('kind').onchange=updateKind
 get('import').oninput=reset
 function library(channels){
  const session=preview,box=get('library')
+ session.cards=channels.flatMap(c=>c.titles||[])
  const update=()=>{
-   get('save').hidden=!session.movies.length
-   get('count').textContent=session.movies.length+' film pronti per la bozza'
+   get('save').hidden=!session.movies.length&&!session.cards.length
+   get('count').textContent=(session.movies.length+session.cards.length)+' titoli da salvare · '+session.movies.length+' con video diretto · '+session.cards.length+' con ricerca alla riproduzione'
  }
  update()
  for(const channel of channels){
@@ -142,11 +143,11 @@ function library(channels){
      group.append(link)
    }
    if(!titles.length)continue
-   const batch=element('button','Verifica tutti'),progress=element('p','')
+   const batch=element('button','Controlla video diretti'),progress=element('p','')
    group.append(batch,progress)
    let checked=0,added=0,running=false
    const tasks=titles.map(({title,page})=>{
-     const row=element('div',''),link=element('a',title+' ↗'),check=element('button','Verifica video'),note=element('small','')
+     const row=element('div',''),link=element('a',title+' ↗'),check=element('button','Controlla video diretto'),note=element('small','')
      link.href=page;link.target='_blank';link.rel='noopener noreferrer'
      row.append(link,check,note);group.append(row)
      const run=async()=>{
@@ -159,6 +160,7 @@ function library(channels){
          if(!films.length){note.textContent=result.issue||'Nessun video diretto';return}
          const streams=[...new Set(films.flatMap(m=>m.streams||[m.url]))]
          if(session.movies.some(m=>m.url===streams[0])){note.textContent='Già presente';return}
+         session.cards=session.cards.filter(c=>c.page!==page)
          session.movies.push({...films[0],title,url:streams[0],streams})
          added++;note.textContent='Aggiunto alla bozza';update()
          editFilms([session.movies.at(-1)],true)
@@ -246,14 +248,14 @@ get('import').onsubmit=e=>{
   preview={movies,kind:input.kind,url:input.url||'',auto:!!input.url&&get('auto').checked,name:get('name').value.trim()}
   get('count').textContent=movies.length+(input.kind==='radio'?' stazioni · ':input.kind==='tv'?' canali TV · ':' film · ')+skipped+' voci escluse'
   if(input.kind==='film')editFilms(movies)
-  else get('items').replaceChildren(...movies.map(m=>element('li',[m.title,m.year,m.genre].filter(Boolean).join(' · '))))
+  else get('items').replaceChildren(...movies.map(m=>element('li',[m.title,m.year,m.pending?'Ricerca automatica':m.genre].filter(Boolean).join(' · '))))
   if(result.channels){preview.url='';preview.auto=false;library(result.channels)}
   get('preview').hidden=false;get('preview').scrollIntoView({block:'nearest'})
  })
 }
 get('save').onclick=()=>busy(get('save'),async()=>{
  if(!preview)return
- if(!preview.movies.length)return
+ if(!preview.movies.length&&!preview.cards?.length)return
  const snapshot={...preview,movies:structuredClone(preview.movies)}
  await api('save',snapshot)
  get('import').reset();get('kind').value=section;updateKind();await sources()

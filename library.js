@@ -54,10 +54,13 @@ function cover(i){
 function includeFilms(data){
  const seen=new Set()
  for(const row of data){
-  if(!row||row.directory||typeof row.title!=='string'||typeof row.url!=='string'||!row.url.startsWith('https://')||seen.has(row.url))continue
-  seen.add(row.url)
+  if(!row||row.directory||typeof row.title!=='string')continue
+  const pending=row.kind==='film'&&row.pending===true&&!!row.playId
+  const key=pending?'catalog:'+row.playId:row.url
+  if(!pending&&!row.url?.startsWith('https://')||seen.has(key))continue
+  seen.add(key)
   const i=films.length,tv=row.kind==='tv',radio=row.kind==='radio'
-  additions.set(i,{description:row.description,duration:row.duration,cast:row.cast,playId:row.playId,station:tv||radio,logo:(tv||radio)&&!row.poster?stationLogos.get(row.title):null,hue:Array.from(row.title).reduce((a,c)=>a+c.charCodeAt(0)*7,0)%360,id:'video:'+row.url,poster:typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:''})
+  additions.set(i,{description:row.description,duration:row.duration,cast:row.cast,playId:row.playId,station:tv||radio,logo:(tv||radio)&&!row.poster?stationLogos.get(row.title):null,hue:Array.from(row.title).reduce((a,c)=>a+c.charCodeAt(0)*7,0)%360,pending,id:'video:'+key,poster:typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:''})
   films.push([row.title,tv?'':row.year||'',row.director||'',radio?'Radio':tv?'TV':'Film',row.genre||(tv?'Canale TV':'Film')])
   files.push([...new Set([row.url,...(Array.isArray(row.streams)?row.streams:[])])].filter(url=>typeof url==='string'&&url.startsWith('https://')))
   values.push(i)

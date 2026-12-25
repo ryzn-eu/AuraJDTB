@@ -1,3 +1,4 @@
+import {discover} from './episodes.mjs'
 import {collect,fail,bodyText,publicPage,web} from './catalog.mjs'
 
 // Restrict server requests to channel roots and their public title paths.
@@ -25,8 +26,8 @@ function attribute(tag,key){
 export function inspect(html,u){
   const titles=new Map()
   if(u.pathname==='/'){
-    for(const [tag] of html.matchAll(/<a\s[^>]{1,4096}>/gi)){
-      const href=attribute(tag,'href')
+    for(const match of html.matchAll(/<a\s[^>]{1,4096}>/gi)){
+      const tag=match[0],href=attribute(tag,'href')
       if(!href)continue
       let page
       try{page=source(new URL(href,u).href)}catch{continue}
@@ -34,7 +35,11 @@ export function inspect(html,u){
       let title=attribute(tag,'oldtitle')||attribute(tag,'data-title')||attribute(tag,'title')
       if(!title&&u.hostname==='eurostream.buzz')continue
       title ||= page.pathname.split('/').filter(Boolean).pop().replace(/^\d+-|\.html$/g,'').replace(/-streaming$/,'').replaceAll('-',' ')
-      titles.set(page.href,{title:title.slice(0,160).replaceAll('&amp;','&'),page:page.href})
+      const img=html.slice(match.index+tag.length,match.index+tag.length+2400).split(/<\/a>/i)[0].match(/<img\b[^>]+>/i)?.[0]||''
+      let poster=''
+      const src=attribute(img,'data-original')||attribute(img,'data-src')||attribute(img,'data-lazy-src')||attribute(img,'src')
+      if(src)try{poster=web(new URL(src.replaceAll('&amp;','&'),page).href)}catch{}
+      titles.set(page.href,{poster,title:title.slice(0,160).replaceAll('&amp;','&'),page:page.href})
       if(titles.size===120)break
     }
   }
@@ -45,7 +50,7 @@ export function inspect(html,u){
   if(!titles.size&&!movies.length)return {issue:u.pathname==='/'?'Nessuna scheda leggibile nella pagina del canale.':'Questa scheda non espone un video diretto compatibile.'}
   return {titles:[...titles.values()],movies}
 }
-export async function readChannel(value){
+export async function readChannel(value,index=undefined){
   const u=source(value)
   if(!u)return {issue:'Indirizzo non supportato.'}
   const page=u.hostname==='guardoseries.autos'&&u.pathname==='/'?new URL('/serie/',u):u
@@ -59,7 +64,9 @@ export async function readChannel(value){
     page.href=next.href
   }
   if(!response.ok)return {issue:'Canale non disponibile (HTTP '+response.status+').'}
-  return inspect(await bodyText(response,1500000),u)
+  const html=await bodyText(response,1500000)
+  if(index!==undefined)return discover(html,u,index)
+  return inspect(html,u)
 }
 
 export async function staffPreview(data){

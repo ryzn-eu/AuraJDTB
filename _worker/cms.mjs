@@ -1,4 +1,4 @@
-import {staffPreview,readChannel} from './sites.mjs'
+import {staffPreview,readChannel,source} from './sites.mjs'
 import {lookup} from './posters.mjs'
 import {guide} from './guide.mjs'
 import {stations} from './stations.mjs'
@@ -66,15 +66,20 @@ async function catalog(db,ctx){
   for(const row of results){
     for(const movie of JSON.parse(row.movies)){
       if(movie.directory)continue
+      delete movie.page
       if(movie.kind==='film'){
         const key=movie.title.toLowerCase()+'|'+movie.year
         const first=byTitle.get(key)
         if(first){
+          if(!first.poster)first.poster=movie.poster
+          if(first.pending&&!movie.pending)Object.assign(first,movie,{poster:movie.poster||first.poster,pending:false})
+          if(movie.pending)continue
           first.streams=[...new Set([...(first.streams||[first.url]),...(movie.streams||[movie.url])])].slice(0,12)
           continue
         }
         byTitle.set(key,movie)
       }
+      if(movie.pending){films.push(movie);continue}
       if(!seen.has(movie.url)){films.push(movie);seen.add(movie.url)}
     }
   }
@@ -103,8 +108,19 @@ export async function manage(db,route,data){
   if(route==='save'){
     const name=label(data.name,80),url=data.url?web(data.url,true):''
     if(!name||data.url&&!url)fail('Verifica il nome e il link della fonte.')
-    const {movies}=clean(data.movies,kind)
+    const cards=kind==='film'&&Array.isArray(data.cards)?data.cards:[]
+    const movies=cards.length&&!data.movies?.length?[]:clean(data.movies,kind).movies
+    const used=new Set()
+    for(const entry of cards){
+      const page=source(entry?.page),title=label(entry?.title)
+      if(!page||page.pathname==='/'||!title||used.has(page.href))continue
+      used.add(page.href)
+      movies.push({kind:'film',pending:true,title,page:page.href,poster:web(entry.poster),year:'',genre:'Videoteca'})
+    }
+    if(!movies.length||movies.length>1000)fail('Salva da 1 a 1.000 titoli.')
+    if(cards.length&&url)fail('Le schede web richiedono una raccolta manuale.')
     assignIds(movies)
+    if(new TextEncoder().encode(JSON.stringify(movies)).length>1500000)fail('Dividi la lista in raccolte più piccole.')
     const time=Date.now(),id=crypto.randomUUID()
     await db.prepare('INSERT INTO sources (id,name,url,movies,published,auto,updated,checked) VALUES(?,?,?,?,0,?,?,?)')
       .bind(id,name,url,JSON.stringify(movies),data.auto===true&&url?1:0,time,time).run()
@@ -132,7 +148,17 @@ export default {
       if(route==='/guide'&&req.method==='GET')return await guide(req,ctx,cors)
       if(route==='/stations'&&req.method==='GET')return await stations(req,ctx,cors)
       if(route==='/play'&&req.method==='POST')return await recordPlay(req,env.DB)
-      if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx)
+      if(route==='/media'&&req.method==='GET'){
+        const params=new URL(req.url).searchParams,id=params.get('id'),index=params.get('episode')
+        if(!/^[a-f0-9-]{36}$/.test(id)||index!==null&&!/^\d{1,3}$/.test(index))return reply({},400)
+        const row=await env.DB.prepare(`SELECT json_extract(m.value,'$.page') AS page
+          FROM sources s,json_each(s.movies) m WHERE s.published=1 AND json_extract(m.value,'$.pending')=1
+          AND json_extract(m.value,'$.playId')=? LIMIT 1`).bind(id).first()
+        if(!row?.page)return reply({},404)
+        const result=await readChannel(row.page,index===null?null:Number(index)).catch(()=>({}))
+        return reply({episodes:result.episodes,streams:result.streams||[]})
+    }
+    if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx)
       if(!route.startsWith('/admin/'))return reply({error:'Percorso non valido.'},404)
       if(!await allowed(req.headers.get('Authorization')))return reply({error:'Accesso riservato all’account staff.'},403)
       if(req.method!=='POST'||!req.headers.get('Content-Type')?.startsWith('application/json'))return reply({error:'Richiesta non valida.'},400)
