@@ -42,25 +42,15 @@ export function parse(text,kind='film'){
   }
   return clean(rows,kind)
 }
-const directories=new Set(['eurostream.ing','eurostream.buzz','altadefinizionex.pw','guardaseriex.fun','guardoseries.autos','streaming-community.promo'])
-function directory(url){
-  if(!url)return false
-  const u=new URL(url)
-  return u.pathname==='/'&&!u.search&&directories.has(u.hostname)
-}
 export function clean(rows,kind='film'){
-  const found=new Set(),movies=[]
+  const found=new Set(),movies=[],byTitle=new Map()
   if(!Array.isArray(rows))fail('Anteprima non valida.')
   for(const entry of rows){
     if(!entry||typeof entry!=='object')continue
-    const url=web(entry.url||entry.stream||entry.link||entry.contentUrl)
+    const links=media([entry.url||entry.stream||entry.link||entry.contentUrl,entry.links,...(Array.isArray(entry.streams)?entry.streams:[])].filter(Boolean))
+    const url=kind==='film'?links[0]:web(entry.url||entry.stream||entry.link||entry.contentUrl)
     if(!url||found.has(url))continue
-    if(kind==='film'&&directory(url)){
-      movies.push({kind,title:new URL(url).hostname,url,genre:'Veezie.st',directory:true})
-      found.add(url)
-      if(movies.length>1000)fail('Dividi il catalogo in liste da massimo 1.000 voci.')
-      continue
-    }
+    if(kind==='film'&&(entry.directory||!playable.test(new URL(url).pathname)))continue
     const path=new URL(url).pathname
     if(kind!=='radio'&&/\.(?:mp3|wav|flac|aac|ogg)$/i.test(path))continue
     if(/\.(?:jpg|gif|png|html?|exe|js|m3u|css)$/i.test(path))continue
@@ -69,8 +59,25 @@ export function clean(rows,kind='film'){
     const title=label(entry.title||entry.name||basename.replace(/\.[^.]+$/,'').replace(/_/g,' '))
     if(!title)continue
     const year=String(entry.year||title.match(/\b(?:19|20)\d\d\b/)?.[0]||'')
-    movies.push({kind:['tv','radio'].includes(kind)?kind:'film',title,url,poster:web(entry.poster||entry.logo||entry.thumbnailUrl),year:/^(19|20)\d\d$/.test(year)?year:'',
+    if(kind==='film'){
+      const key=title.toLowerCase()+'|'+year
+      const prior=byTitle.get(key)
+      if(prior){
+        prior.streams=[...new Set([...prior.streams,...links])].slice(0,12)
+        if(!prior.poster)prior.poster=web(entry.poster||entry.cover)
+        continue
+      }
+    }
+    movies.push({kind:['tv','radio'].includes(kind)?kind:'film',title,url,poster:web(entry.poster||entry.cover||entry.image||entry.logo||entry.thumbnailUrl),year:/^(19|20)\d\d$/.test(year)?year:'',
       genre:label(entry.genre||entry.group||(kind==='radio'?'Radio':kind==='tv'?'TV':'Film'),56),director:label(entry.director,96)})
+    if(kind==='film'){
+      const movie=movies.at(-1)
+      movie.streams=links
+      movie.description=label(entry.description||entry.plot||entry.overview,1200)
+      movie.duration=label(entry.duration||entry.runtime,40)
+      movie.cast=label(entry.cast||entry.actors,240)
+      byTitle.set(title.toLowerCase()+'|'+year,movie)
+    }
     found.add(url)
     if(movies.length>1000)fail('Dividi il catalogo in liste da massimo 1.000 voci.')
   }
@@ -120,7 +127,8 @@ export function publicPage(text,url){
 
 // https://veezie.st/creare-canali-per-veezie-st-per-gli-sviluppatori/
 function media(links){
-  return String(links||'').split(',').map(x=>web(x.trim())).find(x=>x&&playable.test(x))
+  const list=(Array.isArray(links)?links.flat():[links]).flatMap(x=>String(x||'').split(/,\s*(?=https?:)/))
+  return [...new Set(list.map(x=>web(x.trim())).filter(x=>x&&playable.test(new URL(x).pathname)))].slice(0,12)
 }
 async function channel(data,seen){
   const rows=[],queue=[]
@@ -130,7 +138,7 @@ async function channel(data,seen){
   }
   for(const item of data.items||[]){
     if(item?.isSerieTv)queue.push([item.url,item.title||'Serie'])
-    else if(item?.links)rows.push({...item,url:media(item.links)})
+    else if(item?.links)rows.push({...item,url:media(item.links)[0],streams:media(item.links)})
     else rows.push(typeof item==='string'?{url:item}:item)
   }
   if(data.next)queue.push([data.next])
@@ -141,7 +149,7 @@ async function channel(data,seen){
         const body=await download(url,seen)
         for(const line of body.split(/\r?\n/)){
           const match=line.match(/^\s*(\d+x\d+)\s*-\s*(.+)$/i)
-          if(match)rows.push({title:title+' · '+match[1],url:media(match[2]),genre:'Serie'})
+          if(match)rows.push({title:title+' · '+match[1],url:media(match[2])[0],streams:media(match[2]),genre:'Serie'})
           else if(line.trim())skipped++
         }
       }else{
@@ -179,7 +187,7 @@ export async function collect(text,kind='film',nested=false,seen=new Set()){
   for(const entry of candidates){
     const link=web(entry,true)
     if(!link){skipped++;continue}
-    if(directory(link)||playable.test(link))direct.push({url:link})
+    if(media(link).length)direct.push({url:media(link)[0],streams:media(link)})
     else if(!nested)feeds.add(link)
     else skipped++
   }
@@ -199,7 +207,7 @@ export async function collect(text,kind='film',nested=false,seen=new Set()){
   return result
 }
 async function load(url,kind='film',nested=false,seen=new Set()){
-  if(kind==='film'&&directory(web(url)))return clean([{url}])
+  if(kind==='film'&&web(url)&&playable.test(new URL(url).pathname))return clean([{url}])
   const body=await download(url,seen)
   if(/^\s*</.test(body)){
     if(kind==='radio'||kind==='tv')fail('Serve una playlist M3U, non una pagina HTML.')

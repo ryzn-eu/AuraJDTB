@@ -1,5 +1,6 @@
+import {lookup} from './posters.mjs'
+import {guide} from './guide.mjs'
 import {stations} from './stations.mjs'
-import {readChannel} from '../cms/web-library.mjs'
 import {createRemoteJWKSet,jwtVerify} from 'jose'
 
 const admin='dev@infohorizon.it'
@@ -8,8 +9,8 @@ const keys=createRemoteJWKSet(new URL('https://www.googleapis.com/service_accoun
 const origin='https://www.auratv.it'
 const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}
 const reply=(body,status=200)=>Response.json(body,{status,headers:cors})
-import {Invalid,fail,label,web,clean,bodyText,load,collect} from '../cms/catalog.mjs'
-export {parse,clean,collect} from '../cms/catalog.mjs'
+import {Invalid,fail,label,web,clean,bodyText,load,collect} from './catalog.mjs'
+export {parse,clean,collect} from './catalog.mjs'
 export async function allowed(header,key=keys){
   if(!header?.startsWith('Bearer ')||header.length>12000)return false
   try{
@@ -22,10 +23,33 @@ export async function allowed(header,key=keys){
   }catch{return false}
 }
 
+function assignIds(movies,previous=[]){
+  const prior=new Map(previous.map(m=>[m.url,m]))
+  for(const film of movies)if(film.kind==='film'){
+    const old=prior.get(film.url)
+    film.playId=old?.playId||crypto.randomUUID()
+    for(const key of ['poster','description','duration','cast','director','year'])if(!film[key]&&old?.[key])film[key]=old[key]
+  }
+}
+const day=()=>Math.floor(Date.now()/86400000)
+async function recordPlay(req,db){
+  if(req.headers.get('Origin')!==origin)return reply({error:'Origine non valida.'},403)
+  const id=new URL(req.url).searchParams.get('id')
+  if(!/^[a-f0-9-]{36}$/.test(id||''))return reply({error:'Film non valido.'},400)
+  await db.prepare(`INSERT INTO film_plays(day,film_id,plays)
+    SELECT ?,?,1 WHERE EXISTS (
+      SELECT 1 FROM sources s,json_each(s.movies) m
+      WHERE s.published=1 AND json_extract(m.value,'$.kind')='film'
+        AND json_extract(m.value,'$.playId')=?)
+    ON CONFLICT(day,film_id) DO UPDATE SET plays=plays+1`).bind(day(),id,id).run()
+  return new Response(null,{status:204,headers:cors})
+}
 async function sync(db,row){
   const time=Date.now()
   try{
     const {movies,skipped}=await load(row.url,row.kind)
+    const prior=await db.prepare('SELECT movies FROM sources WHERE id=?').bind(row.id).first()
+    assignIds(movies,JSON.parse(prior.movies))
     await db.prepare('UPDATE sources SET movies=?,updated=?,checked=?,issue=? WHERE id=? AND updated=?')
       .bind(JSON.stringify(movies),time,time,skipped?skipped+' voci escluse':'',row.id,row.updated).run()
     return movies.length
@@ -37,9 +61,19 @@ async function sync(db,row){
 }
 async function catalog(db,ctx){
   const {results}=await db.prepare('SELECT movies FROM sources WHERE published=1 ORDER BY updated DESC').all()
-  const seen=new Set(),films=[]
+  const seen=new Set(),films=[],byTitle=new Map()
   for(const row of results){
     for(const movie of JSON.parse(row.movies)){
+      if(movie.directory)continue
+      if(movie.kind==='film'){
+        const key=movie.title.toLowerCase()+'|'+movie.year
+        const first=byTitle.get(key)
+        if(first){
+          first.streams=[...new Set([...(first.streams||[first.url]),...(movie.streams||[movie.url])])].slice(0,12)
+          continue
+        }
+        byTitle.set(key,movie)
+      }
       if(!seen.has(movie.url)){films.push(movie);seen.add(movie.url)}
     }
   }
@@ -50,9 +84,13 @@ async function catalog(db,ctx){
       .bind(now,now-21600000).first()
     if(due)await sync(db,due)
   })().catch(()=>console.warn({event:'sync_failed'})))
-  return Response.json({films},{headers:{...cors,'Cache-Control':'public, max-age=60'}})
+  const totals=await db.prepare('SELECT film_id,SUM(plays) AS plays FROM film_plays WHERE day>=? GROUP BY film_id ORDER BY plays DESC').bind(day()-6).all()
+  const published=new Set(films.map(m=>m.playId).filter(Boolean))
+  const trending=totals.results.map(x=>x.film_id).filter(id=>published.has(id)).slice(0,10)
+  return Response.json({films,trending},{headers:{...cors,'Cache-Control':'public, max-age=60'}})
 }
 export async function manage(db,route,data){
+  if(route==='poster')return lookup(data.title,data.year).catch(()=>({}))
   if(route==='sources'){
     const {results}=await db.prepare("SELECT id,name,json_array_length(movies) AS count,json_extract(movies,'$[0].kind') AS kind,published,auto,updated,issue,url<>'' AS linked FROM sources ORDER BY updated DESC").all()
     return {sources:results}
@@ -63,6 +101,7 @@ export async function manage(db,route,data){
     const name=label(data.name,80),url=data.url?web(data.url,true):''
     if(!name||data.url&&!url)fail('Verifica il nome e il link della fonte.')
     const {movies}=clean(data.movies,kind)
+    assignIds(movies)
     const time=Date.now(),id=crypto.randomUUID()
     await db.prepare('INSERT INTO sources (id,name,url,movies,published,auto,updated,checked) VALUES(?,?,?,?,0,?,?,?)')
       .bind(id,name,url,JSON.stringify(movies),data.auto===true&&url?1:0,time,time).run()
@@ -87,8 +126,9 @@ export default {
     const route=new URL(req.url).pathname
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors})
     try{
+      if(route==='/guide'&&req.method==='GET')return await guide(req,ctx,cors)
       if(route==='/stations'&&req.method==='GET')return await stations(req,ctx,cors)
-      if(route==='/channel'&&req.method==='GET')return reply(await readChannel(new URL(req.url).searchParams.get('url')))
+      if(route==='/play'&&req.method==='POST')return await recordPlay(req,env.DB)
       if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx)
       if(!route.startsWith('/admin/'))return reply({error:'Percorso non valido.'},404)
       if(!await allowed(req.headers.get('Authorization')))return reply({error:'Accesso riservato all’account staff.'},403)

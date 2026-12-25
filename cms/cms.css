@@ -45,3 +45,6 @@ header{background:#080e17;border-color:#233041}
 main section{background:#101a27;border-color:#263447}
 button.primary{background:#f2f6fb;color:#07101e}
 input,textarea,select{background:#0b121e;border-color:#344258}
+#items li:has(details){display:flow-root;list-style:none;padding:.75em 0;border-bottom:1px solid #ffffff20}
+#items li img{float:left;width:60px;height:90px;object-fit:cover;margin:0 1rem .5rem 0;border-radius:6px}
+#items li details[open]{clear:both}

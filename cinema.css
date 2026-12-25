@@ -251,7 +251,7 @@ dialog.theater.large,dialog.theater:fullscreen{height:100vh}
  #hero.solo #backdrop{background-position:75% top}
  nav button{font-size:clamp(.72rem,3.35vw,.96rem)}
 }
-#cinemaChannels,#auraRadio{margin:0 var(--pad) 2.8rem}
+#auraRadio{margin:0 var(--pad) 2.8rem}
 #auraRadio{display:flex;padding:0;position:relative;overflow:hidden;border-radius:1rem;justify-content:center;align-items:center;width:calc(100% - 2 * var(--pad));background:linear-gradient(130deg,#180b3f,#100d25)}
 #auraRadio img{width:55%;max-height:300px;object-fit:contain}
 #auraRadio span{padding:1em 1.4em;background:white;color:#1b1033;border-radius:2em}
@@ -276,7 +276,6 @@ dialog.theater.large,dialog.theater:fullscreen{height:100vh}
 #top nav button.active,#top nav button:hover{color:white}
 nav button:after{background:#ff826d;height:2px;left:8%;width:84%}
 #account{background:#ffffff18}
-#top #channelsOpen{width:2.2rem;font-size:1.04rem}
 #connect{background:#ffffff0b}
 #hero,#hero.solo{height:clamp(460px,41vw,76vh);min-height:0}
 #backdrop,#hero.solo #backdrop{background:var(--bg) url(assets/orbit.webp) 62% center/cover no-repeat}
@@ -328,11 +327,6 @@ body.browsing #filters[hidden]~#catalog{margin-top:calc(var(--bar) + 2rem)}
 .field{background:#121c28;border-radius:.7rem}
 .field input{font-size:.96rem}
 body.browsing:not([data-section=Cerca]) .shelfTitle{display:none}
-#cinemaChannels{background:#19293a;margin-bottom:1.5rem}
-.filmIntro{background:linear-gradient(90deg,#071222f5,transparent),url(assets/orbit.webp) center/cover;border-radius:1.3rem;padding:6vw}
-.filmIntro small{letter-spacing:.22em;color:#ffad98}
-.filmIntro h2{font-size:clamp(2rem,4vw,4rem);margin:.35em 0}
-.filmIntro p{max-width:23em;color:#dde6f3;margin-bottom:2em}
 #auraRadio{background:linear-gradient(110deg,#160d30,#26135a);justify-content:space-evenly;border:1px solid #ffffff10}
 #auraRadio img{mask-image:linear-gradient(90deg,transparent,#000 20% 80%,transparent);max-height:230px}
 @media(max-width:1100px){
@@ -365,7 +359,6 @@ body.browsing:not([data-section=Cerca]) .shelfTitle{display:none}
  .tvTile .cover{aspect-ratio:1.55}
  .shelfTitle h2{font-size:1.24rem}
  .tile:has(.station) .caption strong{font-size:.9rem}
- .filmIntro{padding:10rem 1.4rem 2rem;background:linear-gradient(0deg,#101d30 8%,transparent),url(assets/orbit.webp) 73% center/cover}
  #auraRadio img{max-height:145px}
 }
 #filters>*{min-width:0}
@@ -384,4 +377,72 @@ body.browsing:not([data-section=Cerca]) .shelfTitle{display:none}
  #auraRadio img{object-fit:contain}
  #spot h1{font-size:11.5vw}
  .radioTile .art{gap:.52rem}
+}
+
+/* Film catalogue and seasonal masthead */
+@media(min-width:801px){
+ :root{--bar:clamp(110px,8.6vw,158px)}
+ #top{display:grid;grid-template-columns:1fr auto;grid-template-rows:58% 42%;gap:0}
+ #top .brand{justify-self:start}
+ #top .tools{grid-column:2;grid-row:1}
+ #top nav{grid-row:2;grid-column:1/-1;gap:2.2rem;margin:0}
+}
+body.holiday{--bg:#060e19}
+.holiday #hero #backdrop{background:var(--bg) url(assets/natale.webp) 70% top/cover no-repeat}
+.holiday #hero .snow{display:block}
+.holiday #spot h1 em{color:#ffdc9c}
+.holiday #spot .primary{color:#1b1308;background:#ffdda0}
+.holiday #top nav button:after{background:#ffcf87}
+.holiday #hero .eyebrow{color:#ffe1b3;letter-spacing:.23em}
+#hero.solo{height:clamp(540px,76svh,950px)}
+#hero.solo~#catalog:empty+footer{margin-top:0}
+#hero.film #spot .line{margin-top:1.55rem}
+#hero.film #spot h1{font-size:clamp(2.4rem,5vw,7.5rem);max-width:11em}
+#hero.film #backdrop:empty{background-image:url(assets/orbit.webp);background-size:cover}
+.holiday #hero.film #backdrop:empty{background-image:url(assets/natale.webp)}
+#hero:not([hidden])~#catalog .shelf{display:flex;gap:1.2vw;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;padding:.65rem var(--pad);margin:-.65rem calc(-1 * var(--pad))}
+#hero:not([hidden])~#catalog .tile{flex:0 0 14vw;scroll-snap-align:start}
+.tile:not(.tvTile,.radioTile) .art{aspect-ratio:2/3}
+.tile:not(.tvTile,.radioTile) .caption strong{font-size:clamp(1rem,1.3vw,2rem)}
+body[data-section=Film] .shelf{grid-template-columns:repeat(6,minmax(0,1fr))}
+body[data-section=Film] .empty{padding:10vh 0;text-align:center}
+@media(max-width:980px){
+ #hero:not([hidden])~#catalog .tile{flex-basis:22vw}
+ body[data-section=Film] .shelf{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:580px){
+ .holiday #hero #backdrop{background-size:auto 78%;background-position:80% 32%}
+ #hero.solo{height:73svh;min-height:475px;padding-bottom:2.5rem}
+ #hero.film #spot h1{font-size:9vw}
+ #hero:not([hidden])~#catalog .tile{flex-basis:37vw}
+ #hero:not([hidden])~#catalog .shelf{gap:.85rem}
+ body[data-section=Film] .shelf{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+#story{width:min(52rem,94vw);background:linear-gradient(130deg,#1d2b40,#090f19);padding:clamp(1.2rem,4vw,3rem)}
+#story .close{position:absolute;top:1rem;right:1rem;z-index:2}
+.filmSheet{display:grid;grid-template-columns:32% 1fr;gap:2rem;align-items:center}
+.filmSheet .poster{position:relative;isolation:isolate;aspect-ratio:2/3;overflow:hidden;border-radius:.9em}
+.filmSheet h2{margin-top:.45rem;font-size:clamp(1.6rem,3vw,2.6rem);padding-right:1em}
+.filmSheet .synopsis{color:#eef2f8;line-height:1.55}
+.filmSheet .line{flex-wrap:wrap}
+.filmSheet .eyebrow{color:#ffdc99}
+#catalog .collection:nth-child(3n+1) h2:before,#catalog .collection:nth-child(3n+2) h2:before,#catalog .collection:nth-child(3n) h2:before{content:'';display:block;width:.22rem;height:1em;border-radius:4px;background:#ffb858}
+#catalog .collection:nth-child(3n+2) h2:before{background:#ff668a}
+#catalog .collection:nth-child(3n) h2:before{background:#54dcca}
+.tvTile .programme{display:block;width:100%;aspect-ratio:1.75;object-fit:cover;border-radius:.85rem}
+.tvTile .programme+.cover{position:absolute;inset:auto auto 3.9rem .5rem;width:34%;z-index:0;box-shadow:0 3px 14px #0006;border-radius:.48em}
+.tvTile .programme+.cover img{width:80%;height:72%;inset:14% 10%}
+.tile .caption small{line-height:1.3}
+:is(.tvTile,.radioTile) .caption small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+:is(.tvTile,.radioTile) .caption small i{display:inline-block;background:#ff6e6c;vertical-align:middle;width:.5em;height:.5em;margin-right:.45em}
+.radioTile .programme{position:absolute;width:32%;aspect-ratio:1;object-fit:cover;border-radius:50%;top:0;left:0;z-index:-1}
+.radioTile .programme+.cover{background:transparent;box-shadow:none;z-index:1}
+.radioTile .programme+.cover img{background:#132239;border-radius:50%;width:48%;height:48%;padding:6%;inset:auto -1% 0 auto}
+.radioTile .caption{min-width:0}
+.radioTile .programme+.cover{overflow:visible}
+@media(max-width:600px){
+ .filmSheet{grid-template-columns:1fr;gap:1rem}
+ .filmSheet .poster{width:42%;margin:auto}
+ .filmSheet .line button{padding:0 .88rem;font-size:.88rem}
+ .tvTile .programme{aspect-ratio:1.55}
 }

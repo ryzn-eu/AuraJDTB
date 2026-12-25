@@ -108,15 +108,9 @@ function updateKind(){
  showDefaults()
  drawSources()
  get('source').placeholder=radio?'#EXTM3U\n#EXTINF:-1,Radio\nhttps://media.example.org/live.mp3':tv?'#EXTM3U\n#EXTINF:-1 group-title="TV",Canale\nhttps://media.example.org/canale.m3u8':'https://video.example.org/catalogo.json'
- get('localOption').hidden=tv||radio
- get('localImport').checked=false
  get('auto').disabled=false
  get('format').textContent=radio?'Importa una playlist M3U di radio con flussi audio HTTPS, MP3, AAC o HLS.':tv?'Usa una playlist M3U con nomi, gruppi e loghi dei canali TV.':'Uno o più indirizzi HTTPS di cataloghi, uno per riga, oppure una lista di link video diretti.'
  reset()
-}
-get('localImport').onchange=()=>{
- get('auto').disabled=get('localImport').checked
- if(get('auto').disabled)get('auto').checked=false
 }
 const drafts={}
 let section='film'
@@ -131,6 +125,52 @@ document.querySelectorAll('[data-kind]').forEach(button=>button.onclick=()=>{
 })
 get('kind').onchange=updateKind
 get('import').oninput=reset
+function editFilms(movies){
+ const session=preview,queue=[]
+ const items=movies.map(movie=>{
+   const li=element('li',''),title=element('strong',movie.title)
+   const image=document.createElement('img')
+   image.alt='';image.loading='lazy';image.referrerPolicy='no-referrer'
+   const draw=()=>{
+     image.hidden=!movie.poster
+     if(movie.poster?.startsWith('https://'))image.src=movie.poster
+     else image.removeAttribute('src')
+   }
+   image.onerror=()=>{image.hidden=true}
+   draw()
+   const fields=document.createElement('details')
+   fields.append(element('summary','Modifica scheda'))
+   li.append(image,title,fields)
+   let poster
+   for(const [key,name] of Object.entries({title:'Titolo',year:'Anno',poster:'Locandina HTTPS',genre:'Genere',director:'Regia',cast:'Cast',duration:'Durata',description:'Trama'})){
+     const label=element('label',name)
+     const input=document.createElement(key==='description'?'textarea':'input')
+     input.value=movie[key]||''
+     input.oninput=()=>{
+       movie[key]=input.value.trim()
+       if(key==='poster')draw()
+       if(key==='title')title.textContent=movie.title
+     }
+     if(key==='poster')poster=input
+     label.append(input);fields.append(label)
+   }
+   if(!movie.poster)queue.push(async()=>{
+     const before=movie.title,year=movie.year
+     const data=await api('poster',{title:before,year})
+     if(data.poster&&!movie.poster&&movie.title===before&&movie.year===year){
+       poster.value=movie.poster=data.poster;draw()
+     }
+   })
+   return li
+ })
+ get('items').replaceChildren(...items)
+ async function next(){
+   while(session===preview&&queue.length){
+     try{await queue.shift()()}catch{}
+   }
+ }
+ for(let i=0;i<3;i++)next()
+}
 get('import').onsubmit=e=>{
  e.preventDefault()
  busy(get('import').querySelector('[type=submit]'),async()=>{
@@ -144,17 +184,13 @@ get('import').onsubmit=e=>{
     if(!file||file.size>1500000)throw Error('Scegli un file fino a 1,5 MB.')
     input.text=await file.text()
   }else input.text=get('source').value
-  let result
-  if(input.kind==='film'&&get('localImport').checked){
-    const reader=await import('./catalog.mjs?v=media10')
-    result=input.url?await reader.load(input.url):await reader.collect(input.text)
-    delete input.url
-  }else result=await api('preview',input)
+  const result=await api('preview',input)
   const {movies,skipped}=result
   if(at!==version)return
   preview={movies,kind:input.kind,url:input.url||'',auto:!!input.url&&get('auto').checked,name:get('name').value.trim()}
   get('count').textContent=movies.length+(input.kind==='radio'?' stazioni · ':input.kind==='tv'?' canali TV · ':' film · ')+skipped+' voci escluse'
-  get('items').replaceChildren(...movies.map(m=>element('li',[m.title,m.year,m.genre].filter(Boolean).join(' · '))))
+  if(input.kind==='film')editFilms(movies)
+  else get('items').replaceChildren(...movies.map(m=>element('li',[m.title,m.year,m.genre].filter(Boolean).join(' · '))))
   get('preview').hidden=false;get('preview').scrollIntoView({block:'nearest'})
  })
 }

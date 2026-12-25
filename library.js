@@ -37,6 +37,11 @@ const stationLogos=new Map(Object.entries({
   "Virgin Classic Rock": "virginradiotv"
 }))
 const additions=new Map()
+let trends=[]
+function rankedFilms(){
+ const ids=new Map(values.filter(i=>films[i][3]==='Film').map(i=>[additions.get(i).playId,i]))
+ return trends.map(id=>ids.get(id)).filter(i=>i!=null)
+}
 const escapeTV=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')
 const filmKey=i=>additions.get(i)?.id??i
 function cover(i){
@@ -49,18 +54,18 @@ function cover(i){
 function includeFilms(data){
  const seen=new Set()
  for(const row of data){
-  if(!row||typeof row.title!=='string'||typeof row.url!=='string'||!row.url.startsWith('https://')||seen.has(row.url))continue
+  if(!row||row.directory||typeof row.title!=='string'||typeof row.url!=='string'||!row.url.startsWith('https://')||seen.has(row.url))continue
   seen.add(row.url)
   const i=films.length,tv=row.kind==='tv',radio=row.kind==='radio'
-  additions.set(i,{directory:row.directory===true,station:tv||radio,logo:(tv||radio)&&!row.poster?stationLogos.get(row.title):null,hue:Array.from(row.title).reduce((a,c)=>a+c.charCodeAt(0)*7,0)%360,id:'video:'+row.url,poster:typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:''})
+  additions.set(i,{description:row.description,duration:row.duration,cast:row.cast,playId:row.playId,station:tv||radio,logo:(tv||radio)&&!row.poster?stationLogos.get(row.title):null,hue:Array.from(row.title).reduce((a,c)=>a+c.charCodeAt(0)*7,0)%360,id:'video:'+row.url,poster:typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:''})
   films.push([row.title,tv?'':row.year||'',row.director||'',radio?'Radio':tv?'TV':'Film',row.genre||(tv?'Canale TV':'Film')])
-  files.push([row.url])
+  files.push([...new Set([row.url,...(Array.isArray(row.streams)?row.streams:[])])].filter(url=>typeof url==='string'&&url.startsWith('https://')))
   values.push(i)
  }
  const prioritize=(a,b)=>Number(!!additions.get(b).poster)-Number(!!additions.get(a).poster)
  const movies=values.filter(i=>films[i][3]==='Film').sort(prioritize)
- const tv=values.filter(isTV).sort(prioritize)
- feature.splice(1,feature.length,...[movies[0],tv[0],movies[1],tv[1]].filter(i=>i!=null))
+ const selected=[...new Set([...rankedFilms(),...movies])].slice(0,5)
+ feature.splice(0,feature.length,...(selected.length?selected:[-1]))
  slide=0
 }
 let national=[],nextUpdate=0
@@ -88,7 +93,8 @@ async function syncFilms(){
   if(Array.isArray(remote?.films))staffFilms=remote.films
   if(playing>=0||$('dialog[open]')){lastCheck=0;return}
   const library=[...staffFilms,...stations]
-  const version=JSON.stringify(library)
+  if(Array.isArray(remote?.trending))trends=remote.trending
+  const version=JSON.stringify([library,trends])
   if(version===lastCatalog)return
   additions.clear()
   films.length=values.length=files.length=0
@@ -100,8 +106,12 @@ async function syncFilms(){
  }catch{/* Leave the local catalogue available when the network is down. */}
  finally{checking=false}
 }
-let hlsPlayer,loadHls
+let hlsPlayer,loadHls,generation=0,startTimer
 function stopVideo(){
+ generation++
+ clearTimeout(startTimer)
+ v.onplaying=null
+ v.onwaiting=null
  if(hlsPlayer){hlsPlayer.destroy();hlsPlayer=null}
  v.onerror=null
 }
@@ -114,25 +124,51 @@ function getHls(){
  })
  return loadHls
 }
-async function startVideo(i){
- const url=files[i][0]
- const issue=()=>{if(playing===i)$('#status').textContent='Video non disponibile. Controlla la rete o la compatibilità del formato.'}
+async function startVideo(i,position=0){
+ stopVideo()
+ const run=generation,url=files[i][position]
+ const active=()=>run===generation&&playing===i
+ let started=false
+ const issue=()=>{
+   if(!active())return
+   if(!started&&position+1<files[i].length)return startVideo(i,position+1)
+   stopVideo()
+   v.pause()
+   v.removeAttribute('src')
+   v.load()
+   $('#status').textContent='Riproduzione non disponibile. Riprova più tardi.'
+ }
+ v.pause()
+ v.removeAttribute('src')
+ v.load()
  v.onerror=issue
+ v.onplaying=()=>{
+   if(!active())return
+   started=true
+   clearTimeout(startTimer)
+   $('#status').textContent=''
+ }
+ $('#status').textContent='Caricamento…'
+ startTimer=setTimeout(()=>{if(!started)issue()},12000)
  try{
-  if(/\.m3u8(?:[?#]|$)/i.test(url)&&!v.canPlayType('application/vnd.apple.mpegurl')){
-    const Hls=await getHls()
-    if(playing!==i)return
-    if(!Hls?.isSupported())return issue()
-    hlsPlayer=new Hls({maxBufferLength:30})
-    hlsPlayer.on(Hls.Events.ERROR,(_,error)=>{if(error.fatal)issue()})
-    hlsPlayer.attachMedia(v);hlsPlayer.loadSource(url)
-  }else v.src=url
-  await v.play()
+   if(/\.m3u8(?:[?#]|$)/i.test(url)&&!v.canPlayType('application/vnd.apple.mpegurl')){
+     const Hls=await getHls()
+     if(!active())return
+     if(!Hls?.isSupported())return issue()
+     hlsPlayer=new Hls({maxBufferLength:30})
+     hlsPlayer.on(Hls.Events.ERROR,(_,error)=>{if(error.fatal)issue()})
+     hlsPlayer.attachMedia(v);hlsPlayer.loadSource(url)
+   }else v.src=url
+   await v.play()
  }catch(err){
-   if(err.name==='NotAllowedError'&&playing===i)$('#status').textContent='Premi ▶ per avviare.'
-   else issue()
+   if(!active())return
+   if(err.name==='NotAllowedError'||err.name==='AbortError'){
+     clearTimeout(startTimer)
+     $('#status').textContent='Premi ▶ per avviare.'
+   }else issue()
  }
 }
 document.addEventListener('error',e=>{
- if(e.target.matches?.('.cover img'))e.target.parentElement.innerHTML=icon('tv')
+ if(e.target.matches?.('.programme'))e.target.remove()
+ if(e.target.matches?.('.cover img'))e.target.parentElement.innerHTML=icon('star')
 },true)

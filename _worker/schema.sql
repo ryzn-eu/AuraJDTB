@@ -9,3 +9,9 @@ CREATE TABLE IF NOT EXISTS sources (
   checked INTEGER NOT NULL,
   issue TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS film_plays (
+  day INTEGER NOT NULL,
+  film_id TEXT NOT NULL,
+  plays INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(day,film_id)
+);
