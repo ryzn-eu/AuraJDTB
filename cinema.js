@@ -41,7 +41,7 @@ function featureView(){
  hero.classList.toggle('film',!isLive)
  $('#backdrop').innerHTML=isLive?'':art(i)
  const watch=isLive?'data-live':'data-film="'+i+'"'
- const heading=isLive?'<span id="onair"></span><h1>Horizon <em>Live</em></h1><p>Horizon Broadcast Division</p>':
+ const heading=isLive?'<div class="liveMeta"><span id="onair"></span><span>Horizon Broadcast Division</span></div><h1>Horizon <em>Live</em></h1>':
   '<div class="eyebrow">'+icon(isTV(i)?'tv':'star')+(isTV(i)?'Canale TV':'Film in primo piano')+'</div><h1>'+escapeTV(films[i][0])+'</h1><p>'+metadata(i)+'</p>'
  $('.slides').hidden=feature.length===1
  hero.classList.toggle('solo',!values.length)
@@ -56,7 +56,7 @@ function rotate(n){
 }
 function tile(i){
  const [title,year,,,genre]=films[i],h=historyTV[filmKey(i)]
- return '<button class="tile" data-film="'+i+'"><span class="art">'+art(i)+'<span class="playmark">'+icon('play')+'</span><span class="caption"><strong>'+escapeTV(title)+'</strong><small>'+(year?escapeTV(year)+'<i></i>':'')+escapeTV(genre)+'</small></span></span>'+(h?'<progress max="1" value="'+Number(h.p)+'"></progress>':'')+'</button>'
+ return '<button class="tile'+(isRadio(i)?' radioTile':isTV(i)?' tvTile':'')+'" data-film="'+i+'"><span class="art">'+art(i)+'<span class="playmark">'+icon('play')+'</span><span class="caption"><strong>'+escapeTV(title)+'</strong><small>'+(year?escapeTV(year)+'<i></i>':'')+escapeTV(genre)+'</small></span></span>'+(h?'<progress max="1" value="'+Number(h.p)+'"></progress>':'')+'</button>'
 }
 function shelf(name,ids,route='',symbol=''){
  if(!ids.length)return ''
@@ -70,12 +70,14 @@ function render(){
    if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')
  })
  hero.hidden=!home
- $('#destinations').hidden=!home
+ document.body.dataset.section=view
+ $('#pageHeading').textContent=({Film:'Cinema',TV:'Canali TV',Radio:'Radio',Cerca:'Cerca'})[view]||view
  $('#auraRadio').hidden=view!=='Radio'||!!q||!!category
  $('#cinemaChannels').hidden=view!=='Film'
  document.body.classList.toggle('browsing',!home)
  $('#filters').hidden=home||view==='La mia lista'
  const data=values.filter(i=>view==='Cerca'||(view==='La mia lista'?fav.includes(filmKey(i)):films[i][3]===view))
+ if(view==='Film'&&!data.length)$('#cinemaChannels').hidden=true
  const categories=[...new Set(data.map(i=>films[i][4]).filter(Boolean))]
  if(!categories.includes(category))category=''
  $('#categories').innerHTML=categories.length>1?['',...categories].map(n=>'<button class="'+(category===n?'active':'')+'" data-filter="'+escapeTV(n)+'">'+escapeTV(n||'Tutti')+'</button>').join(''):''
@@ -84,8 +86,8 @@ function render(){
   const resume=values.filter(i=>!isTV(i)&&!isRadio(i)&&historyTV[filmKey(i)]).sort((a,b)=>historyTV[filmKey(b)].date-historyTV[filmKey(a)].date).slice(0,6)
   const movies=values.filter(i=>!isTV(i)&&!isRadio(i)),channels=values.filter(isTV)
   catalog.innerHTML=shelf('Continua a guardare',resume)+
-    shelf('Cinema',movies.slice(0,6),'Film','star')+
-    shelf('Canali TV',channels.slice(0,6),'TV','tv')+
+    shelf('Cinema',movies.slice(0,6),'Film')+
+    shelf('Canali TV',channels.slice(0,6),'TV')+
     shelf('Radio',values.filter(isRadio).slice(0,6),'Radio')
  } else {
   const ids=data.filter(i=>(!category||films[i][4]===category)&&(!q||films[i].join(' ').toLowerCase().includes(q)))
@@ -93,7 +95,7 @@ function render(){
   const name=q?'Risultati':view==='TV'?'Canali TV':view==='Film'?'Cinema':view
   const empty=q?'Nessun risultato':view==='La mia lista'?'La tua lista è vuota':view==='TV'?'Nessun canale disponibile':view==='Film'?'Nessun film disponibile':'Nessun contenuto disponibile'
   catalog.innerHTML=shelf(escapeTV(name),ids.slice(0,maxItems))+(ids.length>maxItems?'<button id="moreFilms">Mostra altri</button>':'')||
-    '<div class="empty"><h2>'+empty+'</h2><button data-nav="Home">Torna alla Home</button></div>'
+    (view==='Film'&&!q?'<section class="filmIntro"><div><small>VEEZIE.ST</small><h2>La tua videoteca</h2><p>Aggiungi una lista di canali per esplorare i film disponibili.</p><button class="primary" data-source>Apri i miei canali '+icon('right')+'</button></div></section>':'<div class="empty"><h2>'+empty+'</h2><button data-nav="Home">Torna alla Home</button></div>')
  }
 }
 function navigate(name){
@@ -128,6 +130,7 @@ function openFilm(i){
  detail.classList.toggle('audio',isRadio(i))
  $('#radioArt').hidden=!isRadio(i)
  $('#radioArt').textContent=isRadio(i)?title:''
+ if(isRadio(i)&&additions.get(i)?.logo)$('#radioArt').innerHTML=art(i)
  detail.setAttribute('aria-label',cat)
  $('#info').innerHTML='<div><p>'+[year,genre,director].filter(Boolean).map(escapeTV).join(' · ')+'</p></div>'+favorite(i)
  $('#status').textContent='';show(detail)
@@ -171,6 +174,7 @@ document.addEventListener('click',e=>{
  if(d.show)d.show==='control'?showControl():show($('#'+d.show))
  if(b.id==='moreFilms'){maxItems+=24;render();focusTV(document.querySelectorAll('.tile')[maxItems-24])}
  if(d.filter!=null){category=d.filter;maxItems=24;render();[...document.querySelectorAll('[data-filter]')].find(x=>x.dataset.filter===category)?.focus({preventScroll:true})}
+ if(d.source!=null)$('#channelsOpen').click()
  if(d.nav){navigate(d.nav);if(!b.isConnected)$('#catalog button.tile')?.focus({preventScroll:true})}
  if(d.film!=null)openFilm(+d.film)
  if(d.more!=null)showStory(+d.more)

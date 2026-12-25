@@ -20,7 +20,7 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
 <link rel="icon" href="assets/aura.svg" type="image/svg+xml">
 <link rel="preload" href="assets/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/horizon.webp" as="image">
-<link rel="stylesheet" href="cinema.css?v=media10">
+<link rel="stylesheet" href="cinema.css?v=studio14">
 </head>
 <body>
 <header id="top">
@@ -34,7 +34,7 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
     <button data-nav="La mia lista">La mia lista</button>
   </nav>
   <div class="tools">
-    <button id="channelsOpen" title="I miei canali" aria-label="I miei canali">☷ <span>Canali</span></button>
+    <button id="channelsOpen" title="I miei canali" aria-label="I miei canali"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 5h16M4 12h9M4 19h9M19 11v8m-4-4h8"/></svg></button>
     <button id="find" aria-label="Cerca" data-icon="search"></button>
     <button id="connect" aria-label="Connetti TV"><i data-icon="cast"></i><span>Connetti TV</span></button>
     <button id="account" aria-label="Accedi" title="Accedi"><i data-icon="user"></i></button>
@@ -50,17 +50,13 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
       <button data-step="1" data-icon="right" aria-label="Successivo"></button>
     </div>
   </section>
-  <div id="destinations">
-    <button data-nav="Film"><small>Veezie.st</small>Cinema</button>
-    <button data-nav="TV"><small>Dirette nazionali</small>TV</button>
-    <button data-nav="Radio"><small>Ascolta ora</small>Radio</button>
-  </div>
   <section id="filters" hidden>
+    <h1 id="pageHeading"></h1>
     <div class="field"><i data-icon="search"></i><input id="query" type="search" placeholder="Cerca film, TV o radio…" aria-label="Cerca nel catalogo" autocomplete="off"></div>
     <div id="categories"></div>
   </section>
   <button id="cinemaChannels" hidden>Apri i miei canali Veezie.st</button>
-  <button id="auraRadio" hidden aria-label="Ascolta AURADIO"><img src="assets/auradio.svg" alt="AURADIO"><span>▶ Ascolta AURADIO</span></button>
+  <button id="auraRadio" hidden aria-label="Ascolta AURADIO"><img src="assets/auradio.svg" alt="AURADIO"><span>Ascolta AURADIO</span></button>
   <div id="catalog"></div>
   <footer><span>Aura TV &nbsp; / &nbsp; Horizon</span><button data-show="help"><i data-icon="pad"></i>Comandi</button><button data-show="control">Telecomando</button>
     <a id="staff" href="/cms/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>Staff</a>
@@ -93,7 +89,7 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
 </dialog>
 <dialog id="control"><button class="close" aria-label="Chiudi">×</button><h2>Telecomando</h2><p id="state"></p><button id="login">Accedi con Google</button><div id="pair" hidden><button id="screen">Usa come TV</button> <button id="phone">Usa come telecomando</button><div id="paircode"></div><div id="buttons" hidden><h3 id="now"></h3><div class="line"><button data-c="rew">−10 s</button><button data-c="toggle">▶ / Ⅱ</button><button data-c="ff">+10 s</button></div><div class="pad"><button data-c="up">↑</button><button data-c="left">←</button><button data-c="ok">OK</button><button data-c="right">→</button><button data-c="down">↓</button></div><div class="line"><button data-c="minus">−</button><button data-c="mute">Audio</button><button data-c="plus">+</button></div><div class="line"><button data-c="back">Indietro</button><button data-c="home">Home</button><button data-c="full">Espandi</button></div></div><p><button id="stop">Disconnetti</button></p></div></dialog>
 
-<script src="library.js?v=media10"></script>
+<script src="library.js?v=studio14"></script>
 <dialog id="channelsBox" aria-labelledby="channelsTitle">
  <button class="close" aria-label="Chiudi">×</button>
  <h2 id="channelsTitle">I miei canali</h2>
@@ -118,13 +114,13 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
 #channelsList a{color:#decaff;overflow-wrap:anywhere}
 #channelsList button{flex:1;padding:.5rem;font-size:.85rem}
 </style>
-<script type="module" src="channels.js?v=media10"></script>
-<script src="cinema.js?v=media10"></script>
-<script src="live.js?v=media10"></script>
-<script src="navigation.js?v=media10"></script>
+<script type="module" src="channels.js?v=studio14"></script>
+<script src="cinema.js?v=studio14"></script>
+<script src="live.js?v=studio14"></script>
+<script src="navigation.js?v=studio14"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script defer src="firebase-config.js"></script>
-<script defer src="remote.js?v=media10"></script>
+<script defer src="remote.js?v=studio14"></script>
 </body></html>

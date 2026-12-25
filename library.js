@@ -1,8 +1,47 @@
+const stationLogos=new Map(Object.entries({
+  "Rete 4": "rete4",
+  "Canale 5": "canale5",
+  "Italia 1": "italia1",
+  "20 Mediaset": "20mediaset",
+  "Iris": "iris",
+  "TwentySeven": "twentyseven",
+  "La5": "la5",
+  "Cine34": "cine34",
+  "Focus": "focus",
+  "Top Crime": "topcrime",
+  "Boing": "boing",
+  "Cartoonito": "cartoonito",
+  "Italia 2": "italia2",
+  "Mediaset Extra": "mediasetextra",
+  "Nove": "nove",
+  "Real Time": "realtime",
+  "DMAX": "dmax",
+  "Food Network": "foodnetwork",
+  "Giallo": "giallo",
+  "HGTV": "homegardentv",
+  "Super!": "super",
+  "Radio Italia": "radioitaliatv",
+  "Radio Deejay": "deejaytv",
+  "RTL 102.5": "rtl1025tv",
+  "RDS": "rdssocialtv",
+  "Radio 105": "radio105tv",
+  "R101": "r101tv",
+  "Virgin Radio": "virginradiotv",
+  "Radiofreccia": "radiofrecciatv",
+  "m2o": "radiom2otv",
+  "Radio Monte Carlo": "radiomontecarlotv",
+  "Radio Capital": "radiocapitaltv",
+  "Radio Sportiva": "sportiva",
+  "Discovery Channel": "discovery",
+  "Discovery Turbo": "turbo",
+  "Virgin Classic Rock": "virginradiotv"
+}))
 const additions=new Map()
 const escapeTV=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')
 const filmKey=i=>additions.get(i)?.id??i
 function cover(i){
  const item=additions.get(i)
+ if(item?.logo)return '<span class="cover station network n-'+item.logo+'"><img alt="" src="assets/networks/'+item.logo+'.png"></span>'
  if(item?.station&&!item.poster)return '<span class="cover station" style="--h:'+item.hue+'"><b>'+escapeTV(films[i][0])+'</b></span>'
  return '<span class="cover">'+(item?.poster?'<img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" src="'+escapeTV(item.poster)+'">':icon('tv'))+'</span>'
 }
@@ -13,7 +52,7 @@ function includeFilms(data){
   if(!row||typeof row.title!=='string'||typeof row.url!=='string'||!row.url.startsWith('https://')||seen.has(row.url))continue
   seen.add(row.url)
   const i=films.length,tv=row.kind==='tv',radio=row.kind==='radio'
-  additions.set(i,{directory:row.directory===true,station:tv||radio,hue:Array.from(row.title).reduce((a,c)=>a+c.charCodeAt(0)*7,0)%360,id:'video:'+row.url,poster:typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:''})
+  additions.set(i,{directory:row.directory===true,station:tv||radio,logo:(tv||radio)&&!row.poster?stationLogos.get(row.title):null,hue:Array.from(row.title).reduce((a,c)=>a+c.charCodeAt(0)*7,0)%360,id:'video:'+row.url,poster:typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:''})
   films.push([row.title,tv?'':row.year||'',row.director||'',radio?'Radio':tv?'TV':'Film',row.genre||(tv?'Canale TV':'Film')])
   files.push([row.url])
   values.push(i)

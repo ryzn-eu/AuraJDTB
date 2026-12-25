@@ -37,3 +37,11 @@ select{display:block;width:100%;margin-top:8px;background:#242039;border-color:#
 #sections small{display:block;color:#ede8ff;font-size:clamp(.66rem,1.6vw,.93rem);margin-top:.3rem;letter-spacing:0;text-transform:none}
 #sections button[aria-pressed=true]{background:linear-gradient(115deg,#6436c8,#932777);border-color:#e1bbff}
 #included{margin:1em 0}
+body{background:#080e17;color:#f3f6fb}
+header{background:#080e17;border-color:#233041}
+#sections button,#sections button[aria-pressed=false]{background:#121d2b;border:1px solid #263546;letter-spacing:-.03em}
+#sections button[aria-pressed=true]{background:#203045;border-color:#ff987e;box-shadow:inset 0 -3px #ff8872}
+#sections small{color:#c1cedf}
+main section{background:#101a27;border-color:#263447}
+button.primary{background:#f2f6fb;color:#07101e}
+input,textarea,select{background:#0b121e;border-color:#344258}
