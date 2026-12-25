@@ -51,6 +51,13 @@ function cover(i){
  return '<span class="cover">'+(item?.poster?'<img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" src="'+escapeTV(item.poster)+'">':icon('tv'))+'</span>'
 }
 // Keep local favourites and progress independent of a provider's display order.
+function displayTitle(title){
+ return title.replace(/&(?:#(?:x[0-9a-f]+|[0-9]+)|[a-z]+);/gi,entity=>{
+   const decoder=document.createElement('textarea')
+   decoder.innerHTML=entity
+   return decoder.value
+ })
+}
 function includeFilms(data){
  const seen=new Set()
  for(const row of data){
@@ -60,8 +67,11 @@ function includeFilms(data){
   if(!pending&&!row.url?.startsWith('https://')||seen.has(key))continue
   seen.add(key)
   const i=films.length,tv=row.kind==='tv',radio=row.kind==='radio'
-  additions.set(i,{description:row.description,duration:row.duration,cast:row.cast,playId:row.playId,station:tv||radio,logo:(tv||radio)&&!row.poster?stationLogos.get(row.title):null,hue:Array.from(row.title).reduce((a,c)=>a+c.charCodeAt(0)*7,0)%360,pending,id:'video:'+key,poster:typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:''})
-  films.push([row.title,tv?'':row.year||'',row.director||'',radio?'Radio':tv?'TV':'Film',row.genre||(tv?'Canale TV':'Film')])
+  const title=displayTitle(row.title)
+  const info=!tv&&!radio&&typeof posterIndex!=='undefined'&&Object.hasOwn(posterIndex,title)?posterIndex[title]:{}
+  const genres=row.genre&&row.genre!=='Videoteca'? [row.genre] : info.genres||[]
+  additions.set(i,{genres,rating:info.rating,link:info.link,description:row.description,duration:row.duration,cast:row.cast,playId:row.playId,station:tv||radio,logo:(tv||radio)&&!row.poster?stationLogos.get(row.title):null,hue:Array.from(row.title).reduce((a,c)=>a+c.charCodeAt(0)*7,0)%360,pending,id:'video:'+key,poster:info.poster||(typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:'')})
+  films.push([title,tv?'':row.year||'',row.director||'',radio?'Radio':tv?'TV':'Film',genres[0]||row.genre||(tv?'Canale TV':'Film')])
   files.push([...new Set([row.url,...(Array.isArray(row.streams)?row.streams:[])])].filter(url=>typeof url==='string'&&url.startsWith('https://')))
   values.push(i)
  }

@@ -146,7 +146,7 @@ function library(channels){
    const batch=element('button','Controlla video diretti'),progress=element('p','')
    group.append(batch,progress)
    let checked=0,added=0,running=false
-   const tasks=titles.map(({title,page})=>{
+   const tasks=titles.map(({title,page,poster})=>{
      const row=element('div',''),link=element('a',title+' ↗'),check=element('button','Controlla video diretto'),note=element('small','')
      link.href=page;link.target='_blank';link.rel='noopener noreferrer'
      row.append(link,check,note);group.append(row)
@@ -161,7 +161,7 @@ function library(channels){
          const streams=[...new Set(films.flatMap(m=>m.streams||[m.url]))]
          if(session.movies.some(m=>m.url===streams[0])){note.textContent='Già presente';return}
          session.cards=session.cards.filter(c=>c.page!==page)
-         session.movies.push({...films[0],title,url:streams[0],streams})
+         session.movies.push({...films[0],poster:films[0].poster||poster,title,url:streams[0],streams})
          added++;note.textContent='Aggiunto alla bozza';update()
          editFilms([session.movies.at(-1)],true)
        }catch(e){note.textContent=e.message;check.disabled=false}

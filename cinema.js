@@ -95,7 +95,7 @@ function stationTile(i){
 function tile(i){
  if(isTV(i)||isRadio(i))return stationTile(i)
  const [title,year,,,genre]=films[i],h=historyTV[filmKey(i)]
- return '<button class="tile'+(isRadio(i)?' radioTile':isTV(i)?' tvTile':'')+'" data-film="'+i+'"><span class="art">'+art(i)+'<span class="playmark">'+icon('play')+'</span><span class="caption"><strong>'+escapeTV(title)+'</strong><small>'+(year?escapeTV(year)+'<i></i>':'')+escapeTV(genre)+'</small></span></span>'+(h?'<progress max="1" value="'+Number(h.p)+'"></progress>':'')+'</button>'
+ return '<button class="tile'+(isRadio(i)?' radioTile':isTV(i)?' tvTile':'')+'" data-film="'+i+'"><span class="art">'+art(i)+'<span class="playmark">'+icon(additions.get(i)?.pending?'info':'play')+'</span><span class="caption"><strong>'+escapeTV(title)+'</strong><small>'+(year?escapeTV(year)+'<i></i>':'')+escapeTV(genre)+'</small></span></span>'+(h?'<progress max="1" value="'+Number(h.p)+'"></progress>':'')+'</button>'
 }
 function shelf(name,ids,route='',symbol=''){
  if(!ids.length)return ''
@@ -123,13 +123,16 @@ function render(){
   const resume=values.filter(i=>!isTV(i)&&!isRadio(i)&&historyTV[filmKey(i)]).sort((a,b)=>historyTV[filmKey(b)].date-historyTV[filmKey(a)].date).slice(0,6)
   const movies=values.filter(i=>films[i][3]==='Film')
   const popular=rankedFilms()
-  const fresh=movies.filter(i=>!popular.includes(i))
-  const genres=[...new Set(movies.map(i=>films[i][4]))].filter(g=>g&&g!=='Film')
-  catalog.innerHTML=shelf('In tendenza',popular,'Film')+
+  const rated=movies.filter(i=>additions.get(i).rating).sort((a,b)=>additions.get(b).rating-additions.get(a).rating)
+  const fresh=movies
+  const genres=[...new Set(movies.flatMap(i=>additions.get(i).genres))].filter(g=>g&&g!=='Film')
+  catalog.innerHTML=shelf('In tendenza',popular.slice(0,10))+
+    (movies.some(i=>additions.get(i).pending)?shelf('Disponibili ora',movies.filter(i=>!additions.get(i).pending&&files[i].length).slice(0,10)):'')+
+    (popular.length?'':shelf('I più votati su TVmaze',rated.slice(0,10)))+
     shelf('Continua a guardare',resume)+shelf('Ultimi arrivi',fresh.slice(0,10),'Film')+
     genres.map(g=>{
-      const ids=movies.filter(i=>films[i][4]===g)
-      return ids.length>=3&&ids.length<movies.length?shelf(escapeTV(g),ids.slice(0,10)):''
+      const ids=movies.filter(i=>additions.get(i).genres.includes(g))
+      return ids.length>=2?shelf(escapeTV(g),ids.slice(0,10)):''
     }).join('')
  } else {
   const ids=data.filter(i=>(!category||films[i][4]===category)&&(!q||films[i].join(' ').toLowerCase().includes(q)))
@@ -154,6 +157,18 @@ function hide(dialog){
  if(dialog.close)dialog.close()
  else {dialog.removeAttribute('open');dialog.open=false;dialog.dispatchEvent(new Event('close'))}
 }
+// Veezie channel imports store individual episodes as "Title · 1x01".
+function importedEpisodes(i){
+ const episodes=new Map()
+ for(const n of values){
+   if(films[n][3]!=='Film'||additions.get(n).pending)continue
+   const m=films[n][0].match(/^(.+?)\s*·\s*(\d+)x(\d+)$/i)
+   if(!m||m[1].toLowerCase()!==films[i][0].toLowerCase())continue
+   const key='S'+Number(m[2])+' E'+Number(m[3])
+   episodes.set(key,[...new Set([...(episodes.get(key)||[]),...files[n]])])
+ }
+ return episodes
+}
 async function loadTitle(i,box){
  const item=additions.get(i)
  const message=document.createElement('p')
@@ -168,7 +183,15 @@ async function loadTitle(i,box){
  const use=data=>{
    if(!box.isConnected||!story.open)return
    const streams=(data.streams||[]).filter(s=>typeof s==='string'&&s.startsWith('https://'))
-   if(!streams.length){message.textContent='Video non disponibile dalla fonte.';return}
+   if(!streams.length){
+     files[i]=[]
+     message.textContent='La fonte non ha fornito un video compatibile. '
+     const retry=document.createElement('button')
+     retry.textContent='Riprova'
+     retry.onclick=()=>{box.replaceChildren();loadTitle(i,box)}
+     message.append(retry)
+     return
+   }
    files[i]=streams
    message.textContent=''
    const play=document.createElement('button')
@@ -176,19 +199,24 @@ async function loadTitle(i,box){
    message.append(play)
  }
  try{
-   const data=await load(url)
-   if(!data.episodes?.length)return use(data)
+   const imported=importedEpisodes(i)
+   const data=await load(url).catch(error=>{if(!imported.size)throw error;return {}})
+   if(!box.isConnected||!story.open)return
+   if(!imported.size&&!data.episodes?.length)return use(data)
    const select=document.createElement('select')
    select.setAttribute('aria-label','Stagione ed episodio')
    select.className='primary'
-   data.episodes.forEach((name,n)=>select.add(new Option(name,n)))
+   const labels=[...new Set([...(data.episodes||[]),...imported.keys()])]
+   labels.forEach((name,n)=>select.add(new Option(name,n)))
    box.insertBefore(select,message)
    let request=0
    select.onchange=async()=>{
      const seq=++request
+     files[i]=[]
      message.textContent='Ricerca video…'
      try{
-       const result=await load(url+'&episode='+select.value)
+       const direct=imported.get(labels[select.selectedIndex])
+       const result=direct?{streams:direct}:await load(url+'&episode='+select.value)
        if(seq===request)use(result)
      }catch{if(seq===request)message.textContent='Episodio non disponibile.'}
    }
@@ -201,6 +229,7 @@ function showStory(i){
  const info=[metadata(i),escapeTV(item.duration)].filter(Boolean).join(' · ')
  $('#storyInfo').innerHTML='<div class="filmSheet"><div class="poster">'+art(i)+'</div><div><div class="eyebrow">Cinema</div>'+
    '<h2>'+escapeTV(films[i][0])+'</h2><p>'+info+'</p>'+
+   (item.link?'<p><a style="color:inherit" target="_blank" rel="noopener noreferrer" href="'+escapeTV(item.link)+'">TVmaze'+(item.rating?' · '+item.rating+'/10':'')+'</a> · <a style="color:inherit" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA</a></p>':'')+
    (item.description?'<p class="synopsis">'+escapeTV(item.description)+'</p>':'')+
    (item.cast?'<p>Cast · '+escapeTV(item.cast)+'</p>':'')+
    '<div class="line">'+(item.pending?'<div id="episodeBox"></div>':'<button class="primary" data-start="'+i+'">'+icon('play')+'Guarda</button>')+favorite(i)+'</div></div></div>'

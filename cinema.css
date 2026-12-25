@@ -446,3 +446,5 @@ body[data-section=Film] .empty{padding:10vh 0;text-align:center}
  .filmSheet .line button{padding:0 .88rem;font-size:.88rem}
  .tvTile .programme{aspect-ratio:1.55}
 }
+#episodeBox select,#episodeBox button{background:#28354b;color:white;border:1px solid #ffffff50;border-radius:.65rem;padding:.65em 1em;font:inherit}
+#episodeBox :focus-visible{outline:3px solid #d690ff}
