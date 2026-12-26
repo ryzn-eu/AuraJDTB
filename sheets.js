@@ -83,7 +83,7 @@ function filmActions(i,sheet,episode){
  const play='<button class="btn hot primary" data-start="'+i+'" data-key="'+escapeTV(episode)+'">'+icon('play')+'Riproduci'+
    (sheet&&episode?'<small>'+escapeTV(episode)+'</small>':'')+'</button>'
  if(external){
-   const destination='<button class="btn '+(primary?'':'hot primary')+'" data-provider="'+i+'" aria-label="Riproduci su Rakuten TV">'+icon('play')+(primary?'Rakuten TV':'Riproduci su Rakuten TV')+'</button>'
+   const destination='<button class="btn '+(primary?'':'hot primary')+'" data-provider="'+i+'" aria-label="Riproduci">'+icon('play')+(primary?'Rakuten TV incluso in Aura+':'Riproduci Ora ')+'</button>'
    if(primary)return play+(sheet?destination:'')
    return destination
  }
