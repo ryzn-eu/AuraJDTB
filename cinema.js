@@ -207,7 +207,7 @@ function hide(dialog){
  if(dialog.close)dialog.close()
  else {dialog.removeAttribute('open');dialog.open=false;dialog.dispatchEvent(new Event('close'))}
 }
-let playbackTicket=0,playbackController
+let playbackTicket=0,playbackController,playSession
 function playbackError(message){
  revealControls()
  stopVideo()
@@ -224,6 +224,16 @@ function playbackError(message){
  b.onclick=()=>{
    if(additions.get(id))additions.get(id).request=null
    openFilm(id,additions.get(id)?.episode)
+ }
+ const session=playSession
+ if(session?.remaining&&detail.open&&additions.get(id)?.pending){
+   const seconds=Math.min(120,10*2**session.round++)
+   $('#status').append('Nuovo tentativo tra '+seconds+' s. ')
+   startTimer=setTimeout(()=>{
+     if(!detail.open||session!==playSession||playing!==id)return
+     if(!additions.get(id).labels?.length)additions.get(id).request=null
+     openFilm(id,additions.get(id).episode,session)
+   },seconds*1000)
  }
  $('#status').append(b)
 
@@ -261,10 +271,11 @@ stage.addEventListener('fullscreenchange',()=>{
 window.addEventListener('pageshow',e=>{
  if(e.persisted&&detail.open&&detail.classList.contains('movie'))hide(detail)
 })
-async function openFilm(i,key){
+async function openFilm(i,key,session){
  const item=additions.get(i)
  if(!item)return
  playbackController?.abort()
+ playSession=session||{blocked:new Set(),round:0,remaining:0}
  playbackController=new AbortController()
  const ticket=++playbackTicket
  stopVideo()
@@ -285,7 +296,7 @@ async function openFilm(i,key){
  if(item.station)return startVideo(i)
  enterCinema()
  try{
-   const {urls,key:actual,result}=await movieLinks(i,episode,playbackController.signal)
+   const {urls,key:actual,result}=await movieLinks(i,episode,playbackController.signal,playSession)
    if(ticket!==playbackTicket||!detail.open)return
    item.episode=actual||undefined
    $('#filmName').textContent=[title,actual].filter(Boolean).join(' · ')
@@ -295,6 +306,7 @@ async function openFilm(i,key){
        result.playbackStatus==='no-playlist'?'La fonte non ha restituito il video.':
        result.blocked&&result.missing?'Accesso negato da una fonte. Video assente su un’altra.':
        result.missing?'Video assente alla fonte.':result.blocked?'Una fonte ha negato l’accesso. Nessun altro video disponibile.':
+       result.externalPlayer?'Il sito offre solo il proprio player per questo episodio.':
        result.playbackStatus==='no-provider'?'Le fonti non offrono un flusso per il player interno.':
        result.unavailable?'Le fonti non sono raggiungibili.':'Nessun flusso video disponibile per questo titolo.'
       return playbackError(reason)
@@ -337,6 +349,7 @@ story.onclose=()=>{
  if(view!=='Cerca'||document.activeElement!==query)$('#spot [data-film="'+target+'"], #catalog [data-film="'+target+'"]')?.focus({preventScroll:true})
 }
 detail.onclose=()=>{
+ playSession=null
  clearTimeout(idleBar)
  stage.classList.remove('quiet')
  detail.classList.remove('movie')

@@ -18,6 +18,10 @@ function frames(html,base){
       if(src)links.push(absolute(src,base))
       continue
     }
+    if(/^<a\b/i.test(tag)&&attr(tag,'href')){
+      const link=browserPlayer(absolute(attr(tag,'href'),base))
+      if(link)links.push(link)
+    }
     for(const [,value] of tag.matchAll(/\sdata-(?:player|embed|video|src|url)\s*=\s*["']([^"']+)/gi)){
       const link=browserPlayer(absolute(value,base))
       if(link)links.push(link)
@@ -47,7 +51,13 @@ export function episodes(html,u){
         const m=page.pathname.match(/^\/guarda\/[\w-]+\/(\d{1,3})-(\d+)\/?$/)
         if(m){season=Number(m[1]);number=m[2]}
       }
-      if(/^\d{1,4}$/.test(number))list.set('S'+season+' E'+Number(number),{url})
+      if(/^\d{1,4}$/.test(number)){
+        const key='S'+season+' E'+Number(number)
+        const prior=list.get(key)
+        if(prior&&u.hostname==='www.animeworld.ac'&&prior.url!==url){
+          prior.others=unique([...(prior.others||[]),url]).slice(0,11)
+        }else if(!prior)list.set(key,{url})
+      }
     }
   }
   if(u.hostname==='eurostream.buzz'||u.hostname==='eurostreamings.digital'){
@@ -64,7 +74,7 @@ export function episodes(html,u){
       const entry=list.get(name),{variants}=entry
       const title=plain(line.slice(match.index+match[0].length).split(/<a\b/i)[0]).replace(/\s*[-–—:|]+$/,'').trim()
       if(title&&(!entry.title||language==='ITA'))entry.title=title
-      variants.set(language,unique([...(variants.get(language)||[]),...media]).slice(0,8))
+      variants.set(language,unique([...(variants.get(language)||[]),...media]).slice(0,16))
     }
   }
   return [...list].sort(([a],[b])=>a.localeCompare(b,'it',{numeric:true})).slice(0,1000)
@@ -166,7 +176,7 @@ async function resolve(raw,signal,budget,depth=0){
   if(/<form\b[\s\S]{0,8000}?<input\b/i.test(html)&&(/captcha|challenge-form/i.test(html)||host==='safego.cc'))return {blocked:true}
   const streams=direct(html,url)
   const nested=frames(html,url)
-  if(host==='safego.cc'||host==='uprot.net'){
+  if(host==='safego.cc'||host==='uprot.net'||host==='clicka.cc'){
     for(const [,href] of html.matchAll(/<a\b[^>]{0,1024}?\shref=["']([^"']+)["']/gi)){
       const target=absolute(href,url)
       if(embedURL(target)||videoURL(target))nested.push(target)
@@ -189,7 +199,7 @@ export async function resolveAll(links){
 async function resolveBatch(links,signal,budget,depth){
   // Direct media need no network lookup. Bound fan-out across the entire tree.
   const inputs=unique(links).filter(webLink=>web(webLink)).sort((a,b)=>Number(!!videoURL(b))-Number(!!videoURL(a)))
-  const batch=inputs.slice(0,depth?6:16)
+  const batch=inputs.slice(0,depth?12:32)
   const results=await Promise.allSettled(batch.map(raw=>resolve(raw,signal,budget,depth)))
   const resolved=results.map(r=>r.value||{})
   return {
@@ -200,6 +210,64 @@ async function resolveBatch(links,signal,budget,depth){
     blocked:resolved.some(r=>r.blocked),missing:resolved.some(r=>r.missing),
     unavailable:results.some(r=>r.status==='rejected'||r.value?.unavailable)
   }
+}
+// The episode landing page links to a separate watch page. Only follow the
+// exact same show and episode, and only from the public play action.
+async function saturn(html,page,signal){
+  const u=new URL(page)
+  const target=u.origin+u.pathname.replace(/^\/episode\//,'/anime/')
+  if(![...html.matchAll(/<a\b[^>]{1,2048}>/gi)].some(([a])=>
+    attr(a,'class').split(/\s+/).includes('ept-btn--play')&&absolute(attr(a,'href'),u)===target))return {}
+  const response=await fetch(target,{...headers,signal})
+  if(!response.ok){
+    await response.body?.cancel()
+    return {blocked:[401,403,451].includes(response.status),unavailable:true}
+  }
+  const watch=await bodyText(response,4000000)
+  const links=frames(watch,target)
+  const config=watch.match(/\sx-data="watchPage\(([^"]+)\)"/)?.[1]
+  if(config)try{
+    const data=JSON.parse(config.replaceAll('&quot;','"').replaceAll('&#039;',"'").replaceAll('&amp;','&'))
+    if(data.currentUrl&&absolute(data.currentUrl,u)!==target)return {unavailable:true}
+    for(const server of (data.servers||[]).slice(0,16)){
+      if(typeof server.link==='string')links.push(absolute(server.link,target))
+    }
+  }catch{}
+  const streams=direct(watch,target)
+  // Forward the provider's own short-lived embed URL unchanged only to its
+  // issuing origin. Neither persist it nor expose it to clients or other sites.
+  const players=unique(links).filter(x=>/^https:\/\/play\.saturncdn\.net\/embed\/\d+(?:\?[^#\s]{1,1024})?$/.test(x))
+  const results=await Promise.allSettled(players.slice(0,4).map(async url=>{
+    const r=await fetch(url,{...headers,signal})
+    if(!r.ok){await r.body?.cancel();return {blocked:[401,403,451].includes(r.status)}}
+    const body=await bodyText(r,500000)
+    return {streams:direct(body,url),links:frames(body,url)}
+  }))
+  const values=results.map(r=>r.value||{})
+  return {streams:[...streams,...links.filter(x=>web(x)&&videoURL(x)),...values.flatMap(x=>x.streams||[])],
+    links:[...links,...values.flatMap(x=>x.links||[])].filter(x=>browserPlayer(x)),
+    blocked:values.some(x=>x.blocked),unavailable:results.some(x=>x.status==='rejected'),
+    externalPlayer:players.length>0}
+}
+// The public episode API used by AnimeWorld-API identifies the episode
+// by the last part of the selected link. Ignore unrelated player URLs.
+async function animeWorld(choice){
+  const responses=await Promise.allSettled([choice.url,...choice.others||[]].map(async link=>{
+    const id=new URL(link).pathname.split('/')[3]
+    if(!/^[a-zA-Z0-9_-]{1,64}$/.test(id))return {}
+    const endpoint='https://www.animeworld.ac/api/episode/info?id='+id+'&alt=0'
+    const res=await fetch(endpoint,{...headers,signal:AbortSignal.timeout(6000)})
+    if(!res.ok){
+      await res.body?.cancel()
+      return {blocked:[401,403,451].includes(res.status),unavailable:res.status>=500}
+    }
+    const data=JSON.parse(await bodyText(res,64000))
+    if(data.name!==id)return {}
+    const url=web(data.grabber)
+    return url&&videoURL(url)&&!/(trailer|preview|teaser|preroll)/i.test(url)?{url}:{}
+  }))
+  return {streams:unique(responses.flatMap(x=>x.value?.url||[])),blocked:responses.some(x=>x.value?.blocked),
+    unavailable:responses.some(x=>x.status==='rejected'||x.value?.unavailable)}
 }
 export async function discover(html,u,index,variant=0,mode=''){
   const rows=episodes(html,u)
@@ -215,14 +283,21 @@ export async function discover(html,u,index,variant=0,mode=''){
   const languages=choice?.variants?[...choice.variants.keys()].sort((a,b)=>a.localeCompare(b)):[]
   const media=variant==='auto'&&choice?.variants?languages.flatMap(k=>choice.variants.get(k)):choice?.variants?.get(languages[variant])
   if(choice?.variants&&!media)return {streams:[],languages}
+  if(choice?.url&&u.hostname==='www.animeworld.ac'&&mode!=='info'){
+    const result=await animeWorld(choice)
+    if(result.streams.length||result.blocked)return {...result,episode:row[0],languages}
+  }
   if(choice?.url){
     const res=await fetch(page,{...headers,signal:AbortSignal.timeout(6000),cf:{cacheTtlByStatus:{'200-299':600}}})
     if(!res.ok)return {streams:[],blocked:res.status===403}
-    html=await bodyText(res,1500000)
+    html=await bodyText(res,u.hostname==='www.animesaturn.net'?4000000:1500000)
   }
   if(mode==='info')return {info:choice?.url?metadata(html,new URL(page)):{}}
   const links=media||frames(html,page)
   const streams=media?[]:direct(html,page)
-  const result=await resolveAll(links)
-  return {...result,info,streams:unique([...streams,...result.streams]).slice(0,12),episode:row?.[0],languages}
+  const extra=choice?.url&&u.hostname==='www.animesaturn.net'?
+    await saturn(html,page,AbortSignal.timeout(8000)).catch(()=>({unavailable:true})):{}
+  const result=await resolveAll([...links,...extra.links||[]])
+  streams.push(...extra.streams||[])
+  return {...result,blocked:!!(result.blocked||extra.blocked),unavailable:!!(result.unavailable||extra.unavailable),externalPlayer:extra.externalPlayer,info,streams:unique([...streams,...result.streams]).slice(0,12),episode:row?.[0],languages}
 }

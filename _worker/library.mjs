@@ -94,6 +94,7 @@ export async function media(db,params,reply){
     embeds:orderedEmbeds([...(result.embeds||[]),...(second.embeds||[])]),
     streams:[...new Set([...(result.streams||[]),...(second.streams||[])])].filter(videoURL).slice(0,12),
     languages:result.languages?.length?result.languages:second.languages||[],blocked:!!(result.blocked||second.blocked),missing:!!(result.missing||second.missing),
+    externalPlayer:!!(result.externalPlayer||second.externalPlayer),
     maintenance:!!(result.maintenance||second.maintenance),
     unavailable:!!(result.issue||result.unavailable||second.unavailable)
   })
@@ -150,7 +151,7 @@ export async function cover(id,db,cors){
     FROM sources s,json_each(s.movies) m WHERE s.published=1
     AND json_extract(m.value,'$.playId')=? LIMIT 1`).bind(id).first()
   const url=web(row?.image)
-  if(!/^https:\/\/(?:(?:eurostream\.buzz|eurostreamings\.digital)\/wp-content\/uploads|img\.animeworld\.ac\/locandine|img\.saturncdn\.net\/static\/images\/locandine|img\.(?:guardaseriex\.fun|casa-cinema\.fun|filmsenzalimit\.uno)\/t\/p|image\.tmdb\.org\/t\/p|guardoseries\.autos\/wp-content\/uploads)\/[\w./-]+\.(?:png|jpe?g|webp|avif)$/i.test(url))return missing()
+  if(!/^https:\/\/(?:(?:eurostream\.buzz|eurostreamings\.digital)\/wp-content\/uploads|img\.animeworld\.ac\/locandine|img\.saturncdn\.net\/static\/images\/locandine|cdn\.streamingcommunityz\.prof\/images|img\.(?:cine-blog01\.info|il-geniodellostreaming\.guru|guardaseriex\.fun|casa-cinema\.fun|filmsenzalimit\.uno)\/t\/p|image\.tmdb\.org\/t\/p|guardoseries\.autos\/wp-content\/uploads)\/[\w./-]+\.(?:png|jpe?g|webp|avif)$/i.test(url))return missing()
   const res=await fetch(url,{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(6000),cf:{cacheTtlByStatus:{'200-299':86400}}})
   const type=res.headers.get('content-type')?.split(';')[0]
   if(!res.ok||!/^image\/(?:jpeg|png|webp|avif)$/i.test(type)||Number(res.headers.get('content-length'))>6000000)return missing()

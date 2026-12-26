@@ -1,10 +1,11 @@
 // Only explicit player routes. No arbitrary pages, intermediary links or tracking parameters.
 const players=new Map([
   ['vixsrc.to',/^\/(?:tv\/\d+\/\d+\/\d+|movie\/\d+)\/?$/],
-  ['mixdrop.ag',/^\/e\/[a-z\d_-]+\/?$/i],
+  ['mixdrop.to',/^\/(?:e|f)\/[a-z\d_-]+\/?$/i],
+  ['mixdrop.ag',/^\/(?:e|f)\/[a-z\d_-]+\/?$/i],
   ['maxstream.video',/^\/(?:embed-)?[a-z0-9]{12}(?:\.html)?\/?$/i],
   ['deltabit.co',/^\/embed-[a-z0-9]{12}\.html$/i],
-  ['mixdrop.co',/^\/e\/[a-z\d_-]+\/?$/i],
+  ['mixdrop.co',/^\/(?:e|f)\/[a-z\d_-]+\/?$/i],
   ['wolfstream.tv',/^\/embed-[a-z\d_-]+\.html$/i],
   ['streamtape.com',/^\/e\/[a-z\d_-]+\/?$/i],
   ['uqload.vc',/^\/embed-[a-z\d_-]+\.html$/i],

@@ -100,7 +100,13 @@ function titleData(i){
  if(!m.pending||m.grouped)return Promise.resolve({streams:m.originalLinks||files[i]})
  if(!m.request||Date.now()-m.requested>120000){
    m.requested=Date.now()
-   m.request=requestJSON(sourceURL(i),26000).catch(e=>{m.request=null;throw e})
+   const ids=[...new Set([m.playId,...m.alternateIDs||[]])]
+   m.request=Promise.all(ids.map(id=>requestJSON(service+'/media?id='+encodeURIComponent(id),26000).catch(()=>({unavailable:true})))).then(all=>{
+     const main=all.find(x=>x.episodes?.length)||all.find(x=>!x.unavailable)||all[0]
+     const episodes=[...new Set(all.flatMap(x=>x.episodes||[]))].sort(inOrder)
+     return {...main,episodes,titles:Object.assign({},...all.map(x=>x.titles),main.titles),
+       streams:[...new Set(all.flatMap(x=>x.streams||[]))]}
+   })
  }
  return m.request
 }
@@ -258,7 +264,7 @@ async function playRequest(url,signal){
  }
  return result||{unavailable:true}
 }
-async function movieLinks(i,requested,signal){
+async function movieLinks(i,requested,signal,session){
  const item=additions.get(i)
  let key=requested||seasonEpisode(i)
  let data={}
@@ -279,9 +285,25 @@ async function movieLinks(i,requested,signal){
    for(const id of item.alternateIDs||[])add(id,key)
  }
  for(const id of item.importedIDs?.get(key)||[])add(id)
- const responses=await Promise.all([...lookups].map(url=>playRequest(url,signal)))
- const result=responses.find(r=>r.streams?.length)||responses.find(r=>r.playbackStatus==='preview')||responses[0]||data
- const {videoURL}=await import('./players.mjs?v=studio34')
+ const queue=[...lookups].filter(url=>!session?.blocked.has(url))
+ const responses=[]
+ const worker=async()=>{
+   while(queue.length&&!signal?.aborted){
+     const url=queue.shift()
+     const result=await playRequest(url,signal)
+     if(result.blocked&&!result.streams?.length)session?.blocked.add(url)
+     responses.push(result)
+     if(session&&session===playSession&&!signal?.aborted){
+       session.tried=responses.length
+       session.remaining=lookups.size-session.blocked.size
+       $('#status').textContent='Verifica fonti · '+responses.length+' di '+queueSize
+     }
+   }
+ }
+ const queueSize=queue.length
+ await Promise.all(Array.from({length:Math.min(4,queueSize)},worker))
+ const result=responses.find(r=>r.streams?.length)||responses.find(r=>r.playbackStatus==='preview')||responses.find(r=>r.externalPlayer)||responses[0]||data
+ const {videoURL}=await import('./players.mjs?v=studio38')
  const backup=!key?data.streams||[]:[]
  const urls=[...new Set([...direct,...responses.flatMap(r=>r.streams||[]),...backup].map(videoURL).filter(Boolean))]
  return {urls,key,result}

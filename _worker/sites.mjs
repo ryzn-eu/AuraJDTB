@@ -14,6 +14,11 @@ export function channelRoot(value){
 }
 const euros=new Set(['eurostream.buzz','eurostreamings.digital'])
 const paths=new Map([
+ ['cb01one.world',/^$/],
+ ['cine-blog01.info',/^\/cb01-streaming\/\d+-[\w-]+\/?$/],
+ ['il-geniodellostreaming.guru',/^\/film\/\d+-[\w-]+-streaming\/?$/],
+ ['guardaplay.autos',/^\/movies\/[\w-]+\/?$/],
+ ['streamingcommunityz.prof',/^\/it\/titles\/\d+-[\w-]+\/?$/],
  ['eurostreamings.digital',/^\/[\w-]+\/$/],
  ['guarda-serie.ovh',/^\/serie\/[\w-]+\/?$/],
  ['casa-cinema.fun',/^\/gratis\/\d+-[\w-]+\/?$/],
@@ -31,6 +36,8 @@ export function source(value){
   if(!href)return
   const u=new URL(href)
   if(u.search)return
+  if(u.hostname==='cb01one.life'&&u.pathname==='/')u.hostname='cb01one.world'
+  if(u.hostname==='streamingcommunityz.gratis'&&u.pathname==='/')u.hostname='streamingcommunityz.prof'
   if(u.hostname==='altadefinizionex.pw')u.hostname='altadefinizionex.ws'
   if(u.hostname==='streaming-community.promo')u.hostname='streaming-community.gift'
   if(u.hostname==='eurostream.ing'&&u.pathname==='/')u.hostname='eurostream.buzz'
@@ -45,7 +52,39 @@ export function inspect(html,u){
   const titles=new Map()
   const moviesOnly=u.href===movieIndex
   if(u.pathname==='/'||moviesOnly){
+    if(u.hostname==='guardaplay.autos'){
+      for(const [block] of html.matchAll(/<article\b[^>]*>[\s\S]*?<\/article>/gi)){
+        const title=plain(block.match(/<h2\b[^>]*class=["']entry-title["'][^>]*>([\s\S]{1,512}?)<\/h2>/i)?.[1],160)
+        const src=attribute(block.match(/<img\b[^>]+>/i)?.[0]||'','src')
+        for(const [a] of block.matchAll(/<a\b[^>]+>/gi)){
+          try{
+            const page=source(new URL(attribute(a,'href')||'/',u).href)
+            if(!title||page?.origin!==u.origin||page.pathname==='/')continue
+            const poster=src?web(new URL(src,u).href):''
+            titles.set(page.href,{title,poster,page:page.href})
+          }catch{}
+        }
+        if(titles.size>=120)break
+      }
+    }
+    if(u.hostname==='streamingcommunityz.prof'){
+      const json=html.match(/\sdata-page="([^"]+)"/i)?.[1]
+      try{
+        const {props}=JSON.parse(json.replaceAll('&quot;','"').replaceAll('&#039;',"'").replaceAll('&amp;','&'))
+        for(const slider of props.sliders){
+          for(const row of slider.titles||[]){
+            const title=plain(row?.name,160)
+            if(!title||!Number.isSafeInteger(row.id)||!/^[\w-]+$/.test(row.slug||'')||titles.size>=120)continue
+            const page=u.origin+'/it/titles/'+row.id+'-'+row.slug
+            const image=row.images?.find(x=>x.type==='poster'&&/^[\w-]+\.(?:webp|jpg|png)$/.test(x.filename))
+            const poster=image?'https://cdn.streamingcommunityz.prof/images/'+image.filename:''
+            titles.set(page,{title,page,poster,series:row.type==='tv'})
+          }
+        }
+      }catch{ /* A plain HTML index can still supply links. */ }
+    }
     for(const match of html.matchAll(/<a\s[^>]{1,4096}>/gi)){
+      if(titles.size>=120)break
       const tag=match[0],href=attribute(tag,'href')
       if(!href)continue
       let page
@@ -155,8 +194,8 @@ export async function readChannel(value,index=undefined,variant=0,expected='',mo
     response=await request(next.href)
     page.href=next.href
   }
-  if(!response.ok)return {issue:'Canale non disponibile (HTTP '+response.status+').'}
-  const html=await bodyText(response,1500000)
+  if(!response.ok)return {blocked:[401,403,451].includes(response.status),issue:'Canale non disponibile (HTTP '+response.status+').'}
+  const html=await bodyText(response,u.hostname==='www.animesaturn.net'?4000000:1500000)
   if(expected){
     const name=u.hostname==='eurostream.buzz'?html.match(/<h1\b[^>]*class=["']entry-title["'][^>]*>([\s\S]{1,2048}?)<\/h1>/i)?.[1]:
       html.match(/<title[^>]*>\s*([^|<]+)/i)?.[1]

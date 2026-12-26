@@ -618,3 +618,48 @@ test('Anime and series indexes bind episodes to the same title and origin',async
    assert.deepEqual(episodes(html,new URL(root+path)),[['S1 E1',{url:root+ep}]])
  }
 })
+test('AnimeWorld requests every distinct episode host and accepts only matching direct media',async t=>{
+ const {discover}=await import('./episodes.mjs')
+ const html=['first','second','wrong'].map(id=>'<a href="/play/demo.id/'+id+'" data-episode-num="1"></a>').join('')
+ const calls=[]
+ t.mock.method(globalThis,'fetch',async link=>{
+   const id=new URL(link).searchParams.get('id')
+   calls.push(id)
+   if(id==='first')return new Response('',{status:403})
+   return Response.json({name:id==='wrong'?'another':id,grabber:'https://media.example.org/'+id+'.mp4'})
+ })
+ const r=await discover(html,new URL('https://www.animeworld.ac/play/demo.id'),'S1 E1','auto')
+ assert.deepEqual(calls,['first','second','wrong'])
+ assert.deepEqual(r.streams,['https://media.example.org/second.mp4'])
+ assert.ok(r.blocked)
+})
+test('AnimeSaturn follows only the matching play action and never returns embed credentials',async t=>{
+ const {discover}=await import('./episodes.mjs')
+ const root='https://www.animesaturn.net'
+ const calls=[]
+ t.mock.method(globalThis,'fetch',async url=>{
+   calls.push(url)
+   if(url===root+'/episode/series/ep-1')return new Response('<a class="ept-btn--play" href="/anime/series/ep-2"></a><a href="/anime/series/ep-1" class="ept-btn ept-btn--play"></a>')
+   if(url===root+'/anime/series/ep-1')return new Response('<iframe src="https://play.saturncdn.net/embed/123?token=sample"></iframe><iframe src="https://bad.example.org/embed/123"></iframe>')
+   return new Response('<video src="https://media.example.org/episode.mp4"></video>')
+ })
+ const r=await discover('<a href="/episode/series/ep-1"></a>',new URL(root+'/anime/series'),'S1 E1','auto')
+ assert.deepEqual(calls,[root+'/episode/series/ep-1',root+'/anime/series/ep-1','https://play.saturncdn.net/embed/123?token=sample'])
+ assert.deepEqual(r.streams,['https://media.example.org/episode.mp4'])
+ assert.doesNotMatch(JSON.stringify(r),/sample|saturncdn/)
+})
+test('Channel import handles article and carousel markup and keeps a forbidden channel separate',async t=>{
+ const row={name:'Title',type:'tv',id:123,slug:'title',images:[{type:'poster',filename:'a.webp'}]}
+ const data=JSON.stringify({props:{sliders:[{titles:[row,row]}]}}).replaceAll('"','&quot;')
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.includes('cb01one.world'))return new Response('',{status:403})
+  if(url.includes('guardaplay'))return new Response('<article><h2 class="entry-title">Title</h2><img src="//image.tmdb.org/t/p/w500/a.jpg"><a href="/movies/title/"></a></article>')
+  return new Response('<div data-page="'+data+'"></div>')
+ })
+ const {channels}=await manage(null,'preview',{text:'https://cb01one.life/\nhttps://guardaplay.autos/\nhttps://streamingcommunityz.gratis/'})
+ assert.match(channels[0].issue,/403/)
+ assert.equal(channels[1].titles[0].title,'Title')
+ assert.equal(channels[2].titles.length,1)
+ assert.equal(channels[2].titles[0].series,true)
+ assert.match(channels[2].titles[0].poster,/a.webp$/)
+})

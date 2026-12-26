@@ -79,7 +79,7 @@ function includeFilms(data){
   const poster=typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:''
   // A new source cover must supersede the bundled copy, even when the play ID stays the same.
   const cached=info.poster?.includes(row.playId)&&(!poster||poster===info.sourcePoster)?info.poster:''
-  const proxy=row.playId&&poster&&/^https:\/\/(eurostream\.buzz|eurostreamings\.digital|image\.tmdb\.org|guardoseries\.autos|img\.(?:animeworld\.ac|saturncdn\.net|guardaseriex\.fun|casa-cinema\.fun|filmsenzalimit\.uno))\//.test(poster)?service+'/cover?id='+row.playId+'&v='+encodeURIComponent(poster.split('/').pop().split('?')[0]):''
+  const proxy=row.playId&&poster&&/^https:\/\/(eurostream\.buzz|eurostreamings\.digital|image\.tmdb\.org|guardoseries\.autos|cdn\.streamingcommunityz\.prof|img\.(?:cine-blog01\.info|il-geniodellostreaming\.guru|animeworld\.ac|saturncdn\.net|guardaseriex\.fun|casa-cinema\.fun|filmsenzalimit\.uno))\//.test(poster)?service+'/cover?id='+row.playId+'&v='+encodeURIComponent(poster.split('/').pop().split('?')[0]):''
   additions.set(i,{...row,genres,rating:info.rating,link:info.link,seriesID,series:!!(row.series||seriesID||row.seasons||/ · \d+x\d+$/.test(title)),
     station:tv||radio,logo:(tv||radio)&&!poster?stationLogos.get(row.title):null,
     hue:Array.from(row.title).reduce((a,c)=>a+c.charCodeAt(0)*7,0)%360,pending,id:'video:'+key,
@@ -102,7 +102,7 @@ function includeFilms(data){
      target.importedIDs??=new Map()
      const card=additions.get(i)
      const ids=[...(target.importedIDs.get(episode)||[]),card.playId,...(card.alternateIDs||[])]
-     target.importedIDs.set(episode,[...new Set(ids)].slice(0,4))
+     target.importedIDs.set(episode,[...new Set(ids)])
    }
    target.imported.set(episode,[...new Set([...(target.imported.get(episode)||[]),...files[i]])])
    if(parent!==i)additions.get(i).child=true
@@ -236,6 +236,7 @@ async function firstVideo(i,urls){
  const run=generation
  const candidates=Array.from(new Set(urls))
  let short=false
+ const failed=new Set()
  function probe(url){
    return new Promise((resolve,reject)=>{
      const video=document.createElement('video')
@@ -245,13 +246,13 @@ async function firstVideo(i,urls){
      let hls,done=false
      const cancel=()=>{
        clearTimeout(timer)
-       video.onerror=video.oncanplay=null
+       video.onerror=video.oncanplay=video.ontimeupdate=null
        attempts.delete(cancel)
        hls?.destroy()
        video.pause()
        video.removeAttribute('src')
        video.load()
-       if(!done){done=true;reject(Error('Video non disponibile'))}
+       if(!done){done=true;failed.add(url);reject(Error('Video non disponibile'))}
      }
      const timer=setTimeout(cancel,9000)
      attempts.add(cancel)
@@ -259,8 +260,21 @@ async function firstVideo(i,urls){
      video.oncanplay=()=>{
        if(!validDuration(i,video.duration)){short=true;return cancel()}
        if(!video.videoWidth||!video.videoHeight||done||generation!==run)return cancel()
+       video.oncanplay=null
+       const start=video.currentTime
+       video.ontimeupdate=()=>{
+         if(video.currentTime-start<0.1||video.paused)return
+         const q=video.getVideoPlaybackQuality?.()
+         if(q&&q.totalVideoFrames<=q.droppedVideoFrames)return
+         ready()
+       }
+       video.play().catch(e=>{if(e.name==='NotAllowedError')ready();else if(!done)cancel()})
+     }
+     function ready(){
+       if(done||generation!==run)return
        clearTimeout(timer)
-       video.oncanplay=video.onerror=null
+       video.ontimeupdate=video.onerror=null
+       video.pause()
        done=true
        resolve({video,hls,cancel,url})
      }
@@ -280,10 +294,18 @@ async function firstVideo(i,urls){
      }else video.src=url
    })
  }
- while(candidates.length&&run===generation){
-   const winner=await Promise.any(candidates.splice(0,3).map(probe)).catch(()=>null)
-   if(run!==generation)return
-   if(!winner)continue
+ let won=false
+ const next=async()=>{
+   while(!won&&run===generation&&candidates.length){
+     const candidate=await probe(candidates.shift()).catch(()=>null)
+     if(candidate){won=true;return candidate}
+   }
+   throw Error('Nessuna fonte')
+ }
+ const winner=await Promise.any(Array.from({length:Math.min(3,candidates.length)},next)).catch(()=>null)
+ if(run!==generation)return
+ if(winner){
+   const other=urls.filter(x=>x!==winner.url&&!failed.has(x))
    attempts.delete(winner.cancel)
    for(const cancel of [...attempts])cancel()
    const previous=v
@@ -296,11 +318,11 @@ async function firstVideo(i,urls){
    previous.load()
    hlsPlayer=winner.hls
    bindVideo()
+   if(v.currentTime>0)v.currentTime=0
    restoreTime(i)
    const retry=()=>{
      if(generation!==run)return
      clearTimeout(startTimer)
-     const other=urls.filter(x=>x!==winner.url)
      if(other.length){
        files[i]=other
        stopVideo()
@@ -311,7 +333,11 @@ async function firstVideo(i,urls){
    }
    v.onerror=retry
    if(hlsPlayer)hlsPlayer.on(window.Hls.Events.ERROR,(_,error)=>{if(error.fatal)retry()})
-   // canplay alone does not mean playback has started.
+   v.onwaiting=()=>{
+     if(run!==generation||v.paused||v.ended)return
+     clearTimeout(startTimer)
+     startTimer=setTimeout(()=>{if(!v.paused&&!v.ended&&v.readyState<3)retry()},15000)
+   }
    v.onplaying=()=>{
      if(run!==generation)return
      clearTimeout(startTimer)

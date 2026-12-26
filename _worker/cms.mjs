@@ -87,8 +87,33 @@ export async function maintain(db){
 async function catalog(db,ctx){
   const {results}=await db.prepare('SELECT id,movies FROM sources WHERE published=1 ORDER BY updated DESC').all()
   const seen=new Set(),films=[],byTitle=new Map()
-  for(const row of results){
-    for(const movie of JSON.parse(row.movies)){
+  const entries=results.flatMap(row=>JSON.parse(row.movies))
+  // While metadata trickles in, mirrors of the same permalink must not split
+  // into a film and a series. Never conflate remakes with conflicting years.
+  const groups=new Map()
+  for(const movie of entries){
+    const page=movie.page
+    if(!page||movie.kind!=='film')continue
+    const u=new URL(page)
+    const group=/^eurostream(?:ings\.digital|\.buzz)$/.test(u.hostname)?'euro'+u.pathname:
+      ['www.animesaturn.net','www.animeworld.ac'].includes(u.hostname)?'anime':''
+    if(!group)continue
+    const key=group+'|'+plain(movie.title,160).toLowerCase()
+    if(!groups.has(key))groups.set(key,[])
+    groups.get(key).push(movie)
+  }
+  for(const group of groups.values()){
+    const years=new Set(group.map(x=>x.year).filter(Boolean))
+    if(years.size>1||group.length<2)continue
+    const series=group.some(x=>x.series)
+    const first=group.find(x=>x.firstEpisode)
+    for(const movie of group){
+      movie.year||=years.values().next().value||''
+      if(series)movie.series=true
+      if(first&&!movie.firstEpisode)movie.firstEpisode=first.firstEpisode
+    }
+  }
+  for(const movie of entries){
       if(movie.directory)continue
       if(movie.page?.startsWith('https://guardoseries.autos/serie/'))movie.series=true
       delete movie.page
@@ -111,7 +136,7 @@ async function catalog(db,ctx){
           if(movie.pending){
             if(!first.pending)Object.assign(first,{playId:movie.playId,pending:true})
             else if(first.playId!==movie.playId){
-              first.alternateIDs=[...new Set([...(first.alternateIDs||[]),movie.playId])].slice(0,3)
+              first.alternateIDs=[...new Set([...(first.alternateIDs||[]),movie.playId])]
             }
           }
           if(links.length){first.url=links[0];first.streams=links}
@@ -121,7 +146,6 @@ async function catalog(db,ctx){
       }
       if(movie.pending){films.push(movie);continue}
       if(!seen.has(movie.url)){films.push(movie);seen.add(movie.url)}
-    }
   }
   if(results.some(r=>r.movies.includes('"pending":true')))ctx.waitUntil(refreshDetails(db,results).catch(()=>console.warn({event:'details_failed'})))
   ctx.waitUntil(runDue(db).catch(()=>console.warn({event:'sync_failed'})))
@@ -161,7 +185,7 @@ export async function manage(db,route,data){
     const incoming=webCards(cards)
     movies.push(...incoming)
     const roots=[...new Set(incoming.map(m=>channelRoot(m.page)).filter(Boolean))]
-    const link=roots.length&&roots.length<=12?'sites:'+roots.join(','):url
+    const link=roots.length&&roots.length<=24?'sites:'+roots.join(','):url
     if(!movies.length||movies.length>1000)fail('Salva da 1 a 1.000 titoli.')
     assignIds(movies)
     if(new TextEncoder().encode(JSON.stringify(movies)).length>1500000)fail('Dividi la lista in raccolte più piccole.')
@@ -180,7 +204,7 @@ export async function manage(db,route,data){
   if(!row.url&&['sync','auto'].includes(route)){
     const {movies}=await db.prepare('SELECT movies FROM sources WHERE id=?').bind(row.id).first()
     const roots=[...new Set(JSON.parse(movies).map(m=>channelRoot(m.page)).filter(Boolean))]
-    if(roots.length&&roots.length<=12){
+    if(roots.length&&roots.length<=24){
       row.url='sites:'+roots.join(',')
       await db.prepare("UPDATE sources SET url=? WHERE id=? AND url=''").bind(row.url,row.id).run()
     }
