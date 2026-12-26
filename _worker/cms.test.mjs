@@ -3,7 +3,7 @@ import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {generateKeyPair,SignJWT} from 'jose'
-import app,{parse,allowed,manage} from './cms.mjs'
+import {catalogueService as app,parse,allowed,manage} from './cms.mjs'
 const playlist='#EXTM3U\n#EXTINF:-1 tvg-logo="https://example.org/a.jpg" group-title="Indie, corti",Primo (2026)\nhttps://example.org/1.mp4\n#EXTINF:-1,Duplicate\nhttps://example.org/1.mp4\nhttp://example.org/unsafe\nhttps://example.org/movie/name/password/id\n#EXTINF:-1,Secondo\nhttps://example.org/master.m3u8'
 test('M3U metadata, duplicates, unsafe links, JSON, HLS',()=>{
  const data=parse(playlist)

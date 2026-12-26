@@ -20,9 +20,55 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
 <link rel="icon" href="assets/aura.svg" type="image/svg+xml">
 <link rel="preload" href="assets/outfit.woff2" as="font" type="font/woff2" crossorigin>
 
-<link rel="stylesheet" href="cinema.css?v=studio40">
+<link rel="stylesheet" href="access.css?v=42">
 </head>
 <body>
+<div id="welcome">
+ <header class="mast"><div class="brand"><img src="assets/aura.svg" alt="" width="45" height="43"><strong>Aura <span>TV</span></strong></div>
+ <a href="https://sb-horizon.eu/#aura" rel="noreferrer">Scopri Aura+ <span aria-hidden="true">↗</span></a></header>
+ <main class="welcome-layout">
+  <section class="intro">
+   <h1>Il tuo cinema.<br><span>La tua musica.</span></h1>
+   <div class="devices" aria-label="Anteprime di Aura TV">
+    <div class="monitor"><img src="assets/anteprima-tv.jpg" width="1360" height="790" alt="La home di Aura TV su uno schermo grande"></div>
+    <div class="phone"><img src="assets/anteprima-mobile.jpg" width="390" height="798" alt="Serie TV su Aura TV per smartphone"></div>
+   </div>
+   <div class="offer"><strong>Aura<span>+</span></strong><div><b id="offerPrice">Aura TV e Aura Music gratis fino al 9 gennaio 2027</b><p id="offerNote">Dal 10 gennaio, un solo abbonamento a 3,99 € al mese.</p></div></div>
+  </section>
+  <section class="signin" aria-labelledby="gateTitle">
+   <h2 id="gateTitle">Accedi ad Aura TV</h2>
+   <p id="gateInfo">Scegli il tuo account per continuare.</p>
+   <form id="credentials">
+    <fieldset><legend>Tipo di account</legend>
+     <label><input type="radio" name="issuer" value="horizongls" checked><span>Horizon</span></label>
+     <label><input type="radio" name="issuer" value="horizon-id-core"><span>Horizon ID</span></label>
+    </fieldset>
+    <label for="gateMail">Email</label>
+    <input id="gateMail" type="email" placeholder="nome@esempio.it" autocomplete="username" required>
+    <label for="gatePass">Password</label>
+    <div class="pass"><input id="gatePass" type="password" placeholder="Inserisci la password" autocomplete="current-password" required>
+     <button id="seePass" type="button" aria-label="Mostra password"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+    <button id="forgot" type="button">Password dimenticata?</button>
+    <button class="continue" disabled>Accedi <span aria-hidden="true">→</span></button>
+    <div class="googleArea"><div class="divide">oppure</div>
+    <button type="button" id="google" disabled><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285f4" d="M22.6 12.25c0-.77-.07-1.51-.2-2.22H12v4.21h5.94a5.08 5.08 0 0 1-2.2 3.32v2.75h3.56c2.09-1.93 3.3-4.77 3.3-8.06z"/><path fill="#34a853" d="M12 23c2.97 0 5.46-.98 7.28-2.67l-3.56-2.76a6.6 6.6 0 0 1-9.83-3.47H2.2v2.84A11 11 0 0 0 12 23z"/><path fill="#fbbc05" d="M5.89 14.1a6.5 6.5 0 0 1 0-4.2V7.06H2.2a11 11 0 0 0 0 9.88z"/><path fill="#ea4335" d="M12 5.34c1.62 0 3.07.56 4.22 1.65l3.15-3.14A10.53 10.53 0 0 0 12 1a11 11 0 0 0-9.8 6.06L5.89 9.9A6.56 6.56 0 0 1 12 5.34z"/></svg>Continua con Google</button></div>
+    <p class="join">Non hai un account? <a href="https://sb-horizon.eu/" rel="noreferrer">Registrati su Horizon</a></p>
+   </form>
+   <form id="activation" hidden>
+    <label for="license">Codice di licenza Aura+</label>
+    <input id="license" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="80" placeholder="AURA-…-…-…" required>
+    <button class="continue">Verifica licenza</button>
+    <p class="join"><a href="https://sb-horizon.eu/#aura" rel="noreferrer">Gestisci Aura+ su Horizon</a></p>
+   </form>
+   <p id="gateMessage" role="status" aria-live="polite"></p>
+   <button id="retryAccess" hidden>Riprova</button>
+   <button id="switchAccount" hidden>Cambia account</button>
+   <noscript>Attiva JavaScript per accedere ad Aura TV.</noscript>
+  </section>
+ </main>
+ <footer>© Horizon Global <span>·</span> Aura TV</footer>
+</div>
+<template id="cinemaApp">
 <svg width="0" height="0" style="position:absolute;height:0;width:0" aria-hidden="true"><defs><filter id="ink" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 .855  0 0 0 0 .025  0 0 -1.32 0 1.315"/></filter></defs></svg>
 <header id="top">
  <button class="navlogo" data-nav="Home" aria-label="Aura TV, Home"><img src="assets/aura.svg" alt=""><span>Aura <em>TV</em></span></button>
@@ -89,17 +135,12 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
   <p>Durante la diretta puoi usare i controlli del player BEAM. Per abbinare il telefono, scegli Connetti TV su entrambi i dispositivi.</p>
   <button class="primary" data-show="control">Connetti TV</button>
 </dialog>
-<dialog id="control"><button class="close" aria-label="Chiudi">×</button><h2>Telecomando</h2><p id="state"></p><button data-nav="Avvisi">I miei avvisi</button><button id="login">Accedi con Google</button><div id="pair" hidden><button id="screen">Usa come TV</button> <button id="phone">Usa come telecomando</button><div id="paircode"></div><div id="buttons" hidden><h3 id="now"></h3><div class="line"><button data-c="rew">−10 s</button><button data-c="toggle">▶ / Ⅱ</button><button data-c="ff">+10 s</button></div><div class="pad"><button data-c="up">↑</button><button data-c="left">←</button><button data-c="ok">OK</button><button data-c="right">→</button><button data-c="down">↓</button></div><div class="line"><button data-c="minus">−</button><button data-c="mute">Audio</button><button data-c="plus">+</button></div><div class="line"><button data-c="back">Indietro</button><button data-c="home">Home</button><button data-c="full">Espandi</button></div></div><p><button id="stop">Disconnetti</button></p></div></dialog>
+<dialog id="control"><button class="close" aria-label="Chiudi">×</button><h2>Telecomando</h2><p id="state"></p><button data-nav="Avvisi">I miei avvisi</button><button id="login">Accedi con Google</button><div id="pair" hidden><button id="screen">Usa come TV</button> <button id="phone">Usa come telecomando</button><div id="paircode"></div><div id="buttons" hidden><h3 id="now"></h3><div class="line"><button data-c="rew">−10 s</button><button data-c="toggle">▶ / Ⅱ</button><button data-c="ff">+10 s</button></div><div class="pad"><button data-c="up">↑</button><button data-c="left">←</button><button data-c="ok">OK</button><button data-c="right">→</button><button data-c="down">↓</button></div><div class="line"><button data-c="minus">−</button><button data-c="mute">Audio</button><button data-c="plus">+</button></div><div class="line"><button data-c="back">Indietro</button><button data-c="home">Home</button><button data-c="full">Espandi</button></div></div></div><p><button id="stop">Esci da Aura TV</button></p></dialog>
 
-<script src="posters.js?v=studio27"></script>
-<script src="library.js?v=studio40"></script>
-<script src="sheets.js?v=studio40"></script>
-<script src="cinema.js?v=studio40"></script>
-<script src="live.js?v=studio26"></script>
-<script src="navigation.js?v=studio26"></script>
+</template>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script defer src="firebase-config.js"></script>
-<script defer src="remote.js?v=studio26"></script>
+<script defer src="access.js?v=42"></script>
 </body></html>

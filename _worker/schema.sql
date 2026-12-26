@@ -25,3 +25,15 @@ CREATE TABLE IF NOT EXISTS stream_checks (
   attempts TEXT NOT NULL,
   PRIMARY KEY(source_id, play_id, episode, scope)
 );
+
+CREATE TABLE IF NOT EXISTS aura_access (
+  account TEXT PRIMARY KEY, digest TEXT NOT NULL, expires INTEGER NOT NULL, checked INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS video_ready (
+  play_id TEXT NOT NULL, episode TEXT NOT NULL, mode TEXT NOT NULL, url TEXT NOT NULL,
+  checked INTEGER NOT NULL, failures INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(play_id,episode)
+);
+CREATE TABLE IF NOT EXISTS video_queue (
+  play_id TEXT PRIMARY KEY, touched INTEGER NOT NULL, cursor INTEGER NOT NULL DEFAULT 0
+);

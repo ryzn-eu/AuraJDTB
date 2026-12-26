@@ -59,6 +59,8 @@ function displayTitle(title){
  })
 }
 const service='https://aura-tv-cms.dev-ryzn.workers.dev'
+const requestService=(url,options)=>window.auraSession.api(url,options)
+const webkitPlayer=/Apple/.test(navigator.vendor)&&!/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)
 const localArt=new Set([32158,34685,39065,41632,48945,50701,67,75025,77060,78665])
 const fold=text=>String(text).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[’‘]/g,"'").toLowerCase().trim()
 function includeFilms(data){
@@ -119,7 +121,7 @@ async function nationalList(){
  if(national.length&&Date.now()<nextUpdate)return national
  for(const url of ['https://aura-tv-cms.dev-ryzn.workers.dev/stations','/stations.json']){
   try{
-   const r=await fetch(url,{credentials:'omit',signal:AbortSignal.timeout(6000)})
+   const r=await requestService(url,{credentials:'omit',signal:AbortSignal.timeout(6000)})
    const rows=await r.json()
    if(r.ok&&Array.isArray(rows)&&rows.length){
     national=rows
@@ -135,8 +137,8 @@ async function syncFilms(){
  if(checking||playing>=0||Date.now()-lastCheck<15000)return
  checking=true;lastCheck=Date.now()
  try{
-  const [stations,remote]=await Promise.all([nationalList(),fetch('https://aura-tv-cms.dev-ryzn.workers.dev/films',{credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7000)}).then(r=>r.ok?r.json():null).catch(()=>null)])
-  if(Array.isArray(remote?.films))staffFilms=remote.films
+  const [stations,remote]=await Promise.all([nationalList(),requestService(service+'/films'+(webkitPlayer?'?browser=webkit':''),{credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7000)}).then(r=>r.ok?r.json():null).catch(()=>null)])
+  if(Array.isArray(remote?.films))staffFilms=remote.films.filter(f=>f.kind!=='film'||Object.keys(f.ready||{}).length)
   if(playing>=0||$('dialog[open]')){lastCheck=0;return}
   const library=[...staffFilms,...stations]
   if(Array.isArray(remote?.trending))trends=remote.trending
@@ -156,7 +158,7 @@ async function syncFilms(){
  finally{checking=false}
 }
 let hlsPlayer,generation=0,startTimer,activeVideo
-const playerModule=()=>import('./stream-player.mjs?v=39')
+const playerModule=()=>import('./stream-player.mjs?v=42')
 function stopVideo(){
  generation++
  document.getElementById('inlineFilm')?.remove()
@@ -261,25 +263,18 @@ async function firstVideo(i,session){
    frame.id='inlineFilm'
    frame.title=$('#filmName').textContent
    frame.sandbox='allow-scripts allow-forms allow-same-origin allow-presentation'
-   frame.allow='autoplay; fullscreen; picture-in-picture'
+   frame.allow='autoplay; fullscreen; picture-in-picture; camera none; microphone none; geolocation none'
    frame.referrerPolicy='origin'
    frame.src=session.inline
    v.hidden=true
    $('#pip').hidden=true
    $('#status').textContent=''
    v.after(frame)
-   if(session.sameTab){
-     const change=document.createElement('button')
-     change.className='btn'
-     change.textContent='Cambia lettore'
-     change.onclick=()=>{if(active())location.assign(session.sameTab)}
-     $('#tracks').replaceChildren(change)
-   }
    signal.addEventListener('abort',()=>frame.remove(),{once:true})
    return
  }
  if(!winner&&session.sameTab){
-   $('#status').textContent='Apertura del video…'
+   $('#status').textContent=''
    location.assign(session.sameTab)
    return
  }

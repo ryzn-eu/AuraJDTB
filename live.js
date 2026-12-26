@@ -79,7 +79,7 @@
    controls.textContent=covered?'Controlli BEAM':'Torna alla copertina'
  }
  radioButton.onclick=()=>{
-   if(window.firebase?.apps?.length&&firebase.auth().currentUser)return openLive(true)
+   if(window.auraSession?.auth?.currentUser)return openLive(true)
    showControl()
    $('#control h2').textContent='AURADIO'
    $('#state').textContent=window.firebase?.apps?.length?'Accedi con Google per ascoltare la stazione privata.':'Accesso momentaneamente non disponibile. Riprova tra poco.'

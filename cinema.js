@@ -2,8 +2,9 @@ const $=q=>document.querySelector(q)
 let v=$('#detail video')
 const detail=$('#detail'),catalog=$('#catalog'),control=$('#control');
 const films=[],files=[]
-const read=(k,d)=>{try{return JSON.parse(localStorage.getItem('auraTV:'+k))??d}catch{return d}};
-const write=(k,x)=>{try{localStorage.setItem('auraTV:'+k,JSON.stringify(x))}catch{}};
+const profileKey='auraTV:'+window.auraSession.auth.app.options.projectId+':'+window.auraSession.user.uid+':'
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(profileKey+k))??d}catch{return d}};
+const write=(k,x)=>{try{localStorage.setItem(profileKey+k,JSON.stringify(x))}catch{}};
 const paths={
   left:'M15 5l-7 7 7 7', right:'M9 5l7 7-7 7', close:'M6 6l12 12M18 6L6 18',
   search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5',
@@ -63,7 +64,7 @@ async function refreshGuide(){
  if(document.hidden)return
  if(Date.now()-guideUpdated>1800000){
    try{
-     const r=await fetch('https://aura-tv-cms.dev-ryzn.workers.dev/guide',{credentials:'omit',signal:AbortSignal.timeout(18000)})
+     const r=await requestService(service+'/guide',{credentials:'omit',signal:AbortSignal.timeout(18000)})
      if(r.ok){guide=await r.json();guideUpdated=Date.now()}
    }catch{}
  }
@@ -311,7 +312,7 @@ function bindVideo(){
    const id=additions.get(playing)?.playId
    if(video!==v||!id||!validDuration(playing,video.duration)||played.has(id)||isTV(playing)||isRadio(playing)||!video.videoWidth)return
    played.add(id)
-   fetch(service+'/play?id='+encodeURIComponent(id),{method:'POST',credentials:'omit',keepalive:true}).catch(()=>played.delete(id))
+   requestService(service+'/play?id='+encodeURIComponent(id),{method:'POST',credentials:'omit',keepalive:true}).catch(()=>played.delete(id))
  })
  video.ontimeupdate=()=>{
    if(video!==v||playing<0||v.hidden||!validDuration(playing,v.duration)||isTV(playing)||isRadio(playing)||v.currentTime<=3||!v.duration||!Number.isFinite(v.duration)||v.ended)return

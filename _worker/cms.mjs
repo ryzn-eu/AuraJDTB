@@ -1,3 +1,5 @@
+import {protect} from './access.mjs'
+import {catalogueReady,refreshReady} from './availability.mjs'
 import {groupKey,filters,visible,classify} from '../stream-engine.mjs'
 import {context} from './extractors.mjs'
 import {diagnostics,recordResolution,safeAttempt} from './diagnostics.mjs'
@@ -88,7 +90,7 @@ export async function maintain(db){
   const {results}=await db.prepare('SELECT id,movies FROM sources WHERE published=1 ORDER BY updated ASC').all()
   await refreshDetails(db,results)
 }
-async function catalog(db,ctx){
+async function catalog(db,ctx,viewer){
   const {results}=await db.prepare('SELECT id,movies FROM sources WHERE published=1 ORDER BY updated DESC').all()
   const seen=new Set(),films=[],byTitle=new Map()
   const entries=results.flatMap(row=>JSON.parse(row.movies)).filter(m=>visible(m))
@@ -175,9 +177,10 @@ async function catalog(db,ctx){
   if(results.some(r=>r.movies.includes('"pending":true')))ctx.waitUntil(refreshDetails(db,results).catch(()=>console.warn({event:'details_failed'})))
   ctx.waitUntil(runDue(db).catch(()=>console.warn({event:'sync_failed'})))
   const totals=await db.prepare('SELECT film_id,SUM(plays) AS plays FROM film_plays WHERE day>=? GROUP BY film_id ORDER BY plays DESC').bind(day()-6).all()
-  const published=new Set(films.map(m=>m.playId).filter(Boolean))
+  const listing=viewer?await catalogueReady(db,films,viewer.external):films
+  const published=new Set(listing.map(m=>m.playId).filter(Boolean))
   const trending=totals.results.map(x=>x.film_id).filter(id=>published.has(id)).slice(0,10)
-  return Response.json({films,trending},{headers:{...cors,'Cache-Control':'public, max-age=60'}})
+  return Response.json({films:listing,trending},{headers:cors})
 }
 export async function manage(db,route,data,options={}){
   if(route==='poster')return lookup(data.title,data.year).catch(()=>({}))
@@ -261,11 +264,14 @@ export async function manage(db,route,data,options={}){
   else fail('Operazione non valida.')
   return {ok:true}
 }
-export default {
-  async scheduled(_event,env,ctx){ctx.waitUntil(maintain(env.DB))},
+export const catalogueService={
+  async scheduled(event,env,ctx){
+    if(event.cron!=='* * * * *')ctx.waitUntil(maintain(env.DB))
+    else ctx.waitUntil(refreshReady(env))
+  },
   async fetch(req,env,ctx){
     const route=new URL(req.url).pathname
-    if(route==='/version'&&req.method==='GET')return reply({engine:'AuraTV Stream Engine',version:41})
+    if(route==='/version'&&req.method==='GET')return reply({engine:'AuraTV Stream Engine',version:42})
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors})
     try{
       if(route==='/guide'&&req.method==='GET')return await guide(req,ctx,cors)
@@ -291,7 +297,7 @@ export default {
         },session)
       }
       if(route==='/media'&&req.method==='GET')return await media(env.DB,new URL(req.url).searchParams,reply,context({signal:req.signal}))
-      if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx)
+      if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx,env.viewer)
       if(!route.startsWith('/admin/'))return reply({error:'Percorso non valido.'},404)
       if(!await allowed(req.headers.get('Authorization')))return reply({error:'Accesso riservato all’account staff.'},403)
       if(req.method!=='POST'||!req.headers.get('Content-Type')?.startsWith('application/json'))return reply({error:'Richiesta non valida.'},400)
@@ -305,3 +311,5 @@ export default {
     }
   }
 }
+
+export default protect(catalogueService,reply)

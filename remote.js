@@ -1,6 +1,6 @@
 if(window.firebase?.auth&&window.firebase?.database){
-firebase.initializeApp(firebaseConfig);
-const db=firebase.database(),auth=firebase.auth(),state=$('#state'),codeBox=$('#paircode');
+
+const auth=window.auraSession.auth,db=auth.app.database(),state=$('#state'),codeBox=$('#paircode');
 let ref,role,expiry;
 function disconnect(){
  clearInterval(expiry);if(ref){ref.off();ref.child('command').off();ref.child('screen').off();if(role==='tv')ref.remove().catch(()=>{});}
@@ -19,7 +19,7 @@ auth.onAuthStateChanged(u=>{
  state.textContent=u?'Accesso effettuato · '+(u.displayName||'Google'):'Accedi con lo stesso account Google su entrambi i dispositivi.'
 });
 $('#login').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(error);
-$('#stop').onclick=()=>{disconnect();auth.signOut()};
+$('#stop').onclick=()=>{disconnect();window.auraSession.logout()};
 const channel=code=>db.ref('aura_remotes/'+auth.currentUser.uid+'/cinema/'+code);
 $('#screen').onclick=async()=>{
  disconnect();const code=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);

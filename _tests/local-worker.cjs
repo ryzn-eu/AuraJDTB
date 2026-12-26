@@ -6,7 +6,7 @@ const {readFileSync}=require('node:fs')
 const {join}=require('node:path')
 module.exports=async function integration(browser,origin,path){
  if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))throw Error('Local test origin required')
- const {default:worker}=await import('../_worker/cms.mjs')
+ const {catalogueService:worker}=await import('../_worker/cms.mjs')
  const {source}=await import('../_worker/sites.mjs')
  const sqlite=new DatabaseSync(':memory:')
  sqlite.exec(readFileSync(join(__dirname,'../_worker/schema.sql'),'utf8'))

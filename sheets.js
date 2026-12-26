@@ -100,6 +100,7 @@ function heroHTML(i,sheet=false,episode=''){
 let sheetState,episodeObserver
 function titleData(i,signal){
  const m=additions.get(i)
+ if(m.ready)return Promise.resolve({episodes:Object.keys(m.ready).filter(Boolean).sort(inOrder)})
  if(!m.pending||m.grouped)return Promise.resolve({streams:m.originalLinks||files[i]})
  if(!m.request||m.requestSignal?.aborted||Date.now()-m.requested>120000){
    m.requestSignal=signal
@@ -190,7 +191,7 @@ function episodeBody(i,key){
 }
 function hydrateEpisodes(i){
  const m=additions.get(i),state=sheetState
- if(!m.pending||!window.IntersectionObserver)return
+ if(m.ready||!m.pending||!window.IntersectionObserver)return
  m.details??={}
  const queue=[]
  let running=0
@@ -261,63 +262,18 @@ function paintStory(){
 }
 async function movieLinks(i,requested,signal,session){
  const item=additions.get(i)
- if(sheetState?.i===i&&item.loadingTitle&&item.requestSignal===sheetState.controller.signal){
-   sheetState.controller.abort()
-   sheetState.controller=new AbortController()
- }
- let key=requested||seasonEpisode(i)
- let data={}
- if(!key||!item.pending){
-   data=await titleData(i,signal).catch(()=>({unavailable:true}))
-   signal?.throwIfAborted()
-   updateInfo(i,data)
-   key=requested||seasonEpisode(i)
- }
- const direct=key?(item.imported?.get(key)||[]):(item.originalLinks||files[i])
- if(session){
-   item.episode=key||undefined
-   $('#filmName').textContent=[films[i][0],key].filter(Boolean).join(' · ')
-   session.selection.offer([...direct,...(!key?data.streams||[]:[])])
- }
- const needsLookup=id=>{
-   if(key)return true
-   const row=data.bySource?.get(id)||data
-   return !row.blocked&&!row.missing&&!row.http&&(!row.streams?.length||row.embeds?.length)
- }
- const lookups=new Set()
- const add=(id,episode='')=>{
-   const path=service+'/media?id='+encodeURIComponent(id)+'&player=40&variant=auto&expand=1'
-     +(id===item.playId?'&fallback=1':'')
-   lookups.add(path+(episode?'&key='+encodeURIComponent(episode):''))
- }
- if(item.pending&&!item.grouped){
-   for(const id of [item.playId,...item.alternateIDs||[]])if(needsLookup(id))add(id,key)
- }
- for(const id of item.importedIDs?.get(key)||[])add(id)
- const queue=[...lookups]
- const responses=[]
- const worker=async()=>{
-   while(queue.length&&!signal?.aborted){
-     const url=queue.shift()
-     const result=await requestJSON(url,28000,signal,'POST').catch(()=>({unavailable:true}))
-     responses.push(result)
-     if(session&&session===playSession&&!signal?.aborted){
-       session.selection.offer(result.streams||[])
-     }
-   }
- }
- const queueSize=queue.length
- await Promise.all(Array.from({length:Math.min(4,queueSize)},worker))
- const result=responses.find(r=>r.streams?.length)||responses.find(r=>r.playbackStatus==='preview')||responses.find(r=>r.externalPlayer)||responses[0]||data
- const {videoURL,embeddedFilm,matchedVix}=await import('./players.mjs?v=studio40')
- if(session){
-   const eligible=responses.filter(r=>key?r.episode===key:!r.episode&&!item.series)
-   session.inline=eligible.map(r=>embeddedFilm(r.inline)).find(Boolean)
-   session.sameTab=eligible.map(r=>matchedVix(r.sameTab,key)).find(Boolean)
-   session.noEpisode=item.series&&!key&&!data.unavailable
-   session.denied=responses.some(r=>r.blocked)
- }
- const backup=!key?data.streams||[]:[]
- const urls=[...new Set([...direct,...responses.flatMap(r=>r.streams||[]),...backup].map(videoURL).filter(Boolean))]
- return {urls,key,result}
+ const key=requested||seasonEpisode(i)
+ const entry=item.ready?.[key]
+ const result={urls:[],key,result:{}}
+ if(!entry)return result
+ const {videoURL,embeddedFilm,matchedVix}=await import('./players.mjs?v=42')
+ signal.throwIfAborted()
+ if(session!==playSession)return result
+ item.episode=key||undefined
+ if(entry.mode==='direct'){
+   const url=videoURL(entry.url)
+   if(url)result.urls=[url]
+ }else if(entry.mode==='inline')session.inline=embeddedFilm(entry.url)
+ else if(entry.mode==='sameTab'&&webkitPlayer)session.sameTab=matchedVix(entry.url,key)
+ return result
 }
