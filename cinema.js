@@ -171,76 +171,125 @@ function importedEpisodes(i){
 }
 async function loadTitle(i,box){
  const item=additions.get(i)
- const message=document.createElement('p')
+ const message=document.createElement('div')
+ message.setAttribute('role','status')
  message.textContent='Ricerca episodi e video…'
  box.append(message)
  const url='https://aura-tv-cms.dev-ryzn.workers.dev/media?id='+encodeURIComponent(item.playId)
  const load=async path=>{
-   const res=await fetch(path,{credentials:'omit',signal:AbortSignal.timeout(22000)})
+   const res=await fetch(path,{credentials:'omit',signal:AbortSignal.timeout(36000)})
    if(!res.ok)throw Error()
    return res.json()
  }
- const use=data=>{
-   if(!box.isConnected||!story.open)return
-   const streams=(data.streams||[]).filter(s=>typeof s==='string'&&s.startsWith('https://'))
-   if(!streams.length){
-     files[i]=[]
-     message.textContent='La fonte non ha fornito un video compatibile. '
-     const retry=document.createElement('button')
-     retry.textContent='Riprova'
-     retry.onclick=()=>{box.replaceChildren();loadTitle(i,box)}
-     message.append(retry)
-     return
-   }
-   files[i]=streams
-   message.textContent=''
-   const play=document.createElement('button')
-   play.className='primary';play.textContent='▶ Guarda';play.dataset.start=i
-   message.append(play)
+ const active=()=>box.isConnected&&story.open
+ const retry=(reason,action)=>{
+   message.textContent=reason+' '
+   const button=document.createElement('button')
+   button.textContent='Riprova'
+   button.onclick=action
+   message.append(button)
+ }
+ const restart=()=>{box.replaceChildren();loadTitle(i,box)}
+ const picker=(label,items)=>{
+   const select=document.createElement('select')
+   select.setAttribute('aria-label',label)
+   items.forEach((name,n)=>select.add(new Option(name,n)))
+   box.insertBefore(select,message)
+   return select
  }
  try{
+   const {embedURL,videoURL,verificationURL}=await import('./players.mjs?v=19')
    const imported=importedEpisodes(i)
-   const data=await load(url).catch(error=>{if(!imported.size)throw error;return {}})
-   if(!box.isConnected||!story.open)return
-   if(!imported.size&&!data.episodes?.length)return use(data)
-   const select=document.createElement('select')
-   select.setAttribute('aria-label','Stagione ed episodio')
-   select.className='primary'
-   const labels=[...new Set([...(data.episodes||[]),...imported.keys()])]
-   labels.forEach((name,n)=>select.add(new Option(name,n)))
-   box.insertBefore(select,message)
-   let request=0
-   select.onchange=async()=>{
+   const data=item.pending?await load(url).catch(error=>{if(!imported.size)throw error;return {}}):{streams:item.originalLinks||files[i]}
+   if(!active())return
+   const remote=data.episodes||[]
+   const labels=[...new Set([...remote,...imported.keys()])]
+   const select=labels.length?picker('Stagione ed episodio',labels):null
+   const last=item.episode||historyTV[filmKey(i)]?.episode
+   if(select&&labels.includes(last))select.selectedIndex=labels.indexOf(last)
+   let request=0,language
+   const choose=async(variant=0)=>{
      const seq=++request
-     files[i]=[]
+     const episode=select?labels[select.selectedIndex]:''
+     const index=remote.indexOf(episode)
+     const direct=variant===0?imported.get(episode)||[]:[]
+     const again=()=>choose(variant)
      message.textContent='Ricerca video…'
      try{
-       const direct=imported.get(labels[select.selectedIndex])
-       const result=direct?{streams:direct}:await load(url+'&episode='+select.value)
-       if(seq===request)use(result)
-     }catch{if(seq===request)message.textContent='Episodio non disponibile.'}
+       const result=index<0?(episode?{}:data):await load(url+'&episode='+index+'&variant='+variant).catch(error=>{
+         if(!direct.length)throw error
+         return {}
+       })
+       if(!active()||seq!==request)return
+       if(!language&&result.languages?.length>1){
+         language=picker('Lingua',result.languages.map(name=>name||'Originale'))
+         language.onchange=()=>choose(language.selectedIndex)
+       }
+       const links=[...new Set([...direct,...result.streams||[],...result.players||[]])]
+       const streams=links.map(videoURL).filter(Boolean)
+       const players=links.map(embedURL).filter(Boolean)
+       const checks=(result.checks||[]).filter(c=>verificationURL(c?.url))
+       item.episode=episode
+       item.language=language?.selectedOptions[0]?.text||''
+       item.checks=checks
+       item.players=[...players,...checks.map(c=>c.url)]
+       if(!item.pending)item.originalLinks??=files[i]
+       files[i]=streams
+       if(!streams.length&&!players.length&&!checks.length){
+         const reason=result.blocked&&result.missing?'Accesso negato dalla prima fonte. Episodio assente sul secondo player.':
+            result.missing?'Il player non trova questo episodio.':result.blocked?'La fonte ha negato l’accesso.':result.unavailable?'Fonte non raggiungibile.':'Nessun video compatibile per questa selezione.'
+         return retry(reason,select?again:restart)
+       }
+       message.replaceChildren()
+       const play=(label,player)=>{
+         const button=document.createElement('button')
+         button.className='primary'
+         button.textContent=label
+         button.dataset.start=i
+         if(player)button.dataset.player=player
+         message.append(button)
+       }
+       if(streams.length)play('▶ Guarda')
+       players.forEach((src,n)=>play('Player '+(n+1)+' · '+new URL(src).hostname,src))
+       if(checks.length){
+         const note=document.createElement('span')
+         note.textContent='SafeGo richiede una verifica per queste fonti.'
+         message.append(note)
+         checks.forEach(c=>play('Verifica · '+c.name,c.url))
+       }
+     }catch{
+       if(active()&&seq===request)retry('Fonte non raggiungibile.',select?again:restart)
+     }
    }
-   select.onchange()
- }catch{message.textContent='Fonte non raggiungibile. Riprova più tardi.'}
+   if(select)select.onchange=()=>{
+     language?.remove()
+     language=null
+     choose()
+   }
+   choose()
+ }catch{if(active())retry('Fonte non raggiungibile.',restart)}
 }
 function showStory(i){
  const item=additions.get(i)
  if(!item)return
+ const resolve=item.pending||item.originalLinks||files[i].some(link=>!/^https:\/\/[^?#]+\.(?:mp4|mkv|m3u8|webm|mov|ogv|m4v)(?:[?#]|$)/i.test(link))
  const info=[metadata(i),escapeTV(item.duration)].filter(Boolean).join(' · ')
  $('#storyInfo').innerHTML='<div class="filmSheet"><div class="poster">'+art(i)+'</div><div><div class="eyebrow">Cinema</div>'+
    '<h2>'+escapeTV(films[i][0])+'</h2><p>'+info+'</p>'+
    (item.link?'<p><a style="color:inherit" target="_blank" rel="noopener noreferrer" href="'+escapeTV(item.link)+'">TVmaze'+(item.rating?' · '+item.rating+'/10':'')+'</a> · <a style="color:inherit" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA</a></p>':'')+
    (item.description?'<p class="synopsis">'+escapeTV(item.description)+'</p>':'')+
    (item.cast?'<p>Cast · '+escapeTV(item.cast)+'</p>':'')+
-   '<div class="line">'+(item.pending?'<div id="episodeBox"></div>':'<button class="primary" data-start="'+i+'">'+icon('play')+'Guarda</button>')+favorite(i)+'</div></div></div>'
+   '<div class="line">'+(resolve?'<div id="episodeBox"></div>':'<button class="primary" data-start="'+i+'">'+icon('play')+'Guarda</button>')+favorite(i)+'</div></div></div>'
  show(story)
- if(item.pending)loadTitle(i,$('#episodeBox'))
+ if(resolve)loadTitle(i,$('#episodeBox'))
 }
-function openFilm(i){
+function openFilm(i,player){
+ const item=additions.get(i)
+ if(player&&!item?.players?.includes(player))return
  hide(story)
  playing=i
  const [title,year,director,cat,genre]=films[i]
- $('#filmName').textContent=title
+ $('#filmName').textContent=[title,item.episode,item.language].filter(Boolean).join(' · ')
  detail.classList.toggle('audio',isRadio(i))
  $('#radioArt').hidden=!isRadio(i)
  $('#radioArt').textContent=isRadio(i)?title:''
@@ -248,8 +297,26 @@ function openFilm(i){
  detail.setAttribute('aria-label',cat)
  $('#info').innerHTML='<div><p>'+[year,genre,director,(isTV(i)||isRadio(i))?onAir(i)?.title:''].filter(Boolean).map(escapeTV).join(' · ')+'</p></div>'+favorite(i)
  $('#status').textContent='';show(detail)
- $('#pip').hidden=isRadio(i)||!document.pictureInPictureEnabled
- v.onloadedmetadata=()=>{if(!isTV(i)&&!isRadio(i)&&historyTV[filmKey(i)]&&Number.isFinite(v.duration))v.currentTime=Math.min(v.duration,historyTV[filmKey(i)].t)}
+ $('#changeSource').hidden=!player&&!item.players?.length
+ $('#pip').hidden=!!player||isRadio(i)||!document.pictureInPictureEnabled
+ v.hidden=!!player
+ if(player){
+   const check=item.checks?.find(c=>c.url===player)
+   const frame=document.createElement('iframe')
+   frame.id='externalPlayer'
+   frame.title=$('#filmName').textContent
+   frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation'+(check?' allow-forms':''))
+   frame.allow='autoplay; fullscreen; picture-in-picture'
+   frame.referrerPolicy='no-referrer'
+   frame.src=player
+   v.after(frame)
+   $('#status').textContent=check?'Verifica su SafeGo per '+check.name+'. Se il riquadro è vuoto o bloccato, cambia fonte.':'Usa i controlli di '+new URL(player).hostname+' per avviare il video.'
+   return
+ }
+ const progress=historyTV[filmKey(i)]
+ v.onloadedmetadata=()=>{
+   if(!isTV(i)&&!isRadio(i)&&progress&&progress.episode===item.episode&&Number.isFinite(v.duration))v.currentTime=Math.min(v.duration,progress.t)
+ }
  startVideo(i)
 }
 const played=new Set()
@@ -259,10 +326,17 @@ v.addEventListener('playing',()=>{
  played.add(id)
  fetch('https://aura-tv-cms.dev-ryzn.workers.dev/play?id='+encodeURIComponent(id),{method:'POST',credentials:'omit',keepalive:true}).catch(()=>played.delete(id))
 })
-v.ontimeupdate=()=>{if(playing>=0&&!isTV(playing)&&v.currentTime>3&&v.duration&&Number.isFinite(v.duration)){historyTV[filmKey(playing)]={t:v.currentTime,p:v.currentTime/v.duration,date:Date.now()};write('history',historyTV)}}
+v.ontimeupdate=()=>{if(playing>=0&&!v.hidden&&!isTV(playing)&&!isRadio(playing)&&v.currentTime>3&&v.duration&&Number.isFinite(v.duration)){historyTV[filmKey(playing)]={episode:additions.get(playing)?.episode,t:v.currentTime,p:v.currentTime/v.duration,date:Date.now()};write('history',historyTV)}}
 v.onended=()=>{delete historyTV[filmKey(playing)];write('history',historyTV)}
+$('#changeSource').onclick=()=>{
+ const id=playing
+ detail.addEventListener('close',()=>showStory(id),{once:true})
+ hide(detail)
+}
 detail.onclose=()=>{
  const id=playing
+ $('#externalPlayer')?.remove()
+ v.hidden=false
  playing=-1;stopVideo();v.pause();v.removeAttribute('src');v.load()
  const restore=document.activeElement
  render()
@@ -300,7 +374,7 @@ document.addEventListener('click',e=>{
    if(isTV(i)||isRadio(i))openFilm(i)
    else showStory(i)
  }
- if(d.start!=null&&story.open)openFilm(Number(d.start))
+ if(d.start!=null&&story.open)openFilm(Number(d.start),d.player)
  if(d.more!=null)showStory(+d.more)
  if(d.step)rotate(slide+Number(d.step))
  if(d.slide!=null){rotate(Number(d.slide));$('#dots [aria-pressed=true]').focus({preventScroll:true})}

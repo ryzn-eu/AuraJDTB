@@ -448,3 +448,13 @@ body[data-section=Film] .empty{padding:10vh 0;text-align:center}
 }
 #episodeBox select,#episodeBox button{background:#28354b;color:white;border:1px solid #ffffff50;border-radius:.65rem;padding:.65em 1em;font:inherit}
 #episodeBox :focus-visible{outline:3px solid #d690ff}
+#episodeBox{display:flex;flex-wrap:wrap;gap:.55rem;width:100%;align-items:center}
+#episodeBox [role=status]{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;color:#becce0}
+#episodeBox button.primary{background:#fff;color:#101625;border:0}
+#episodeBox button{height:auto;min-height:2.7rem}
+#externalPlayer{display:block;width:100%;border:0;aspect-ratio:16/9;max-height:59vh;background:#000;border-radius:.9em}
+.theater.large #externalPlayer,.theater:fullscreen #externalPlayer{height:calc(100% - 3.5rem);max-height:none}
+
+#episodeBox [role=status] span{width:100%;font-size:.92em}
+#detail #changeSource{width:auto;padding:0 .9rem;font-size:.85em;white-space:nowrap}
+#detail #filmName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}

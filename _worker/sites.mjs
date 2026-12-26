@@ -50,7 +50,15 @@ export function inspect(html,u){
   if(!titles.size&&!movies.length)return {issue:u.pathname==='/'?'Nessuna scheda leggibile nella pagina del canale.':'Questa scheda non espone un video diretto compatibile.'}
   return {titles:[...titles.values()],movies}
 }
-export async function readChannel(value,index=undefined){
+// Match the exact public series title before resolving the same season and episode.
+// An ordinal position is not portable across channel catalogues.
+const slug=text=>text.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
+export async function alternateSeries(title,episode){
+  const key=slug(title)
+  if(!key||key.length>120||!/^S\d+ E\d+$/.test(episode))return {}
+  return readChannel('https://guardoseries.autos/serie/'+key+'/',episode,0,key)
+}
+export async function readChannel(value,index=undefined,variant=0,expected=''){
   const u=source(value)
   if(!u)return {issue:'Indirizzo non supportato.'}
   const page=u.hostname==='guardoseries.autos'&&u.pathname==='/'?new URL('/serie/',u):u
@@ -65,7 +73,11 @@ export async function readChannel(value,index=undefined){
   }
   if(!response.ok)return {issue:'Canale non disponibile (HTTP '+response.status+').'}
   const html=await bodyText(response,1500000)
-  if(index!==undefined)return discover(html,u,index)
+  if(expected){
+    const name=html.match(/<title[^>]*>\s*([^|<]+)/i)?.[1]||''
+    if(slug(name.replaceAll('&amp;','&'))!==expected)return {}
+  }
+  if(index!==undefined)return discover(html,u,index,variant)
   return inspect(html,u)
 }
 

@@ -1,4 +1,4 @@
-import {staffPreview,readChannel,source} from './sites.mjs'
+import {staffPreview,readChannel,source,alternateSeries} from './sites.mjs'
 import {lookup} from './posters.mjs'
 import {guide} from './guide.mjs'
 import {stations} from './stations.mjs'
@@ -149,14 +149,27 @@ export default {
       if(route==='/stations'&&req.method==='GET')return await stations(req,ctx,cors)
       if(route==='/play'&&req.method==='POST')return await recordPlay(req,env.DB)
       if(route==='/media'&&req.method==='GET'){
-        const params=new URL(req.url).searchParams,id=params.get('id'),index=params.get('episode')
-        if(!/^[a-f0-9-]{36}$/.test(id)||index!==null&&!/^\d{1,3}$/.test(index))return reply({},400)
-        const row=await env.DB.prepare(`SELECT json_extract(m.value,'$.page') AS page
+        const params=new URL(req.url).searchParams,id=params.get('id'),index=params.get('episode'),variant=params.get('variant')||'0'
+        if(!/^[0-2]$/.test(variant)||!/^[a-f0-9-]{36}$/.test(id)||index!==null&&!/^\d{1,3}$/.test(index))return reply({},400)
+        const row=await env.DB.prepare(`SELECT json_extract(m.value,'$.page') AS page,
+          json_extract(m.value,'$.title') AS title,
+          EXISTS (SELECT 1 FROM sources c,json_each(c.movies) n WHERE c.published=1
+            AND json_extract(n.value,'$.page') LIKE 'https://guardoseries.autos/serie/%') AS alternate
           FROM sources s,json_each(s.movies) m WHERE s.published=1 AND json_extract(m.value,'$.pending')=1
           AND json_extract(m.value,'$.playId')=? LIMIT 1`).bind(id).first()
         if(!row?.page)return reply({},404)
-        const result=await readChannel(row.page,index===null?null:Number(index)).catch(()=>({}))
-        return reply({episodes:result.episodes,streams:result.streams||[]})
+        const result=await readChannel(row.page,index===null?null:Number(index),Number(variant)).catch(()=>({issue:true}))
+        if(row.alternate&&row.page.startsWith('https://eurostream.buzz/')&&result.episode&&
+          result.languages?.[Number(variant)]!=='SUB ITA'&&!result.streams?.length&&!result.players?.length){
+          const other=await alternateSeries(row.title,result.episode).catch(()=>({unavailable:true}))
+          result.streams=other.streams||[]
+          result.players=other.players||[]
+          result.missing=other.missing
+          result.blocked||=other.blocked
+          result.unavailable||=other.unavailable
+        }
+        return reply({episodes:result.episodes,checks:result.checks||[],streams:result.streams||[],players:result.players||[],
+          languages:result.languages||[],blocked:!!result.blocked,missing:!!result.missing,unavailable:!!(result.issue||result.unavailable)})
     }
     if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx)
       if(!route.startsWith('/admin/'))return reply({error:'Percorso non valido.'},404)

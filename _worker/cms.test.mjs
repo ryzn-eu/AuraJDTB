@@ -140,3 +140,83 @@ test('Guide handles a broadcast crossing midnight and escaped artwork URLs',asyn
  const rows=await schedule(new Response(xml).body,Date.parse('2026-12-25T23:30:00Z'))
  assert.equal(rows['Canale 5'][0].image,'https://example.org/a.jpg?x=1&y=2')
 })
+test('Keep language variants separate, preserve mirrors and follow only supported targets',async t=>{
+  const {discover}=await import('./episodes.mjs')
+  const home=new URL('https://eurostream.buzz/serie/')
+  const markup=`<div>STAGIONE 1 ITA</div>
+  1&#215;01 Uno <a href="https://clicka.cc/path">A</a><a href="https://uprot.net/other">B</a><br />
+  1x01 Uno <a href="https://media.example.org/1.mp4">C</a><br>
+  <div>STAGIONE 1 (SUB ITA)</div>
+  1×01 One <a href="https://media.example.org/sub.m3u8">D</a>`
+  const calls=[]
+  t.mock.method(globalThis,'fetch',async url=>{
+    calls.push(url)
+    return Response.redirect(url.includes('clicka.cc')?'https://mixdrop.co/e/example':'https://elsewhere.example.org/landing')
+  })
+  assert.deepEqual((await discover(markup,home,null)).episodes,['S1 E1'])
+  const it=await discover(markup,home,0)
+  assert.deepEqual(it.languages,['ITA','SUB ITA'])
+  assert.deepEqual(it.streams,['https://media.example.org/1.mp4'])
+  assert.deepEqual(it.players,['https://mixdrop.co/e/example'])
+  assert.deepEqual((await discover(markup,home,0,1)).streams,['https://media.example.org/sub.m3u8'])
+  assert.deepEqual(calls,['https://clicka.cc/path','https://uprot.net/other'])
+})
+test('Keep a missing file distinct from a working player, match episode numbers on the other published channel',async t=>{
+  const db=memory()
+  const a=await manage(db,'save',{name:'Uno',cards:[{page:'https://eurostream.buzz/serie/',title:'Serie'}]})
+  const b=await manage(db,'save',{name:'Due',cards:[{page:'https://guardoseries.autos/serie/diversa/',title:'Diversa'}]})
+  await manage(db,'publish',{id:a.id,publish:true})
+  const [movie]=(await manage(db,'review',{id:a.id})).movies
+  const get=async()=>await (await app.fetch(new Request('https://example.org/media?id='+movie.playId+'&episode=0'),{DB:db},{})).json()
+  const urls=[]
+  let missing=true
+  t.mock.method(globalThis,'fetch',async url=>{
+    urls.push(url)
+    if(url.includes('eurostream'))return new Response('1x01 <a href="https://clicka.cc/ep">Host</a>')
+    if(url.includes('clicka.cc'))return new Response('',{status:403})
+    if(url.includes('/serie/'))return new Response('<title>Serie | Canale</title><a href="/episodio/serie-stagione-1-episodio-2"></a><a href="/episodio/serie-stagione-1-episodio-1"></a>')
+    if(url.endsWith('episodio-1/'))return new Response('<iframe data-src="https://loadm.cam/#ep1"></iframe>')
+    if(url==='https://loadm.cam/api/public/resolve?file1=ep1&host=loadm.cam')return missing?new Response('',{status:404}):Response.json({url:'https://example.org/player'})
+    throw Error('unexpected URL')
+  })
+  assert.ok((await get()).blocked)
+  assert.equal(urls.length,2)
+  await manage(db,'publish',{id:b.id,publish:true})
+  const item=await get()
+  assert.ok(item.missing&&item.blocked)
+  assert.deepEqual(item.players,[])
+  missing=false
+  assert.deepEqual((await get()).players,['https://loadm.cam/#ep1'])
+  assert.equal(urls.some(x=>x.endsWith('episodio-2/')),false)
+})
+test('Veezie player links survive import and publication, unsafe destinations do not',async()=>{
+  const {embedURL}=await import('../players.mjs')
+  const db=memory()
+  const url='https://mixdrop.co/e/example'
+  for(const u of ['https://mixdrop.co.example.com/e/example','https://mixdrop.co/e/x?token=hidden','https://loadm.cam/#x?token=secret','javascript:alert(1)','https://example.org/'])assert.equal(embedURL(u),'')
+  const {movies}=await manage(db,'preview',{text:JSON.stringify({items:[{title:'Film',links:url}]})})
+  const {id}=await manage(db,'save',{movies,name:'Test'})
+  assert.deepEqual((await manage(db,'review',{id})).movies[0].streams,[url])
+})
+test('Interactive steps stay on the provider, with no form submission or false stream',async t=>{
+  const {discover}=await import('./episodes.mjs')
+  const {verificationURL}=await import('../players.mjs')
+  const url='https://safego.cc/safe.php?url=example01=='
+  const html='1x01 <a href="https://clicka.cc/mix/example">MixDrop</a>'
+  const page=new URL('https://eurostream.buzz/serie/')
+  let denied=false
+  const calls=[]
+  t.mock.method(globalThis,'fetch',async (u,opts)=>{
+    calls.push(opts.method||'GET')
+    if(u!==url)return Response.redirect(url,302)
+    return new Response('<form method="post"><input type="text" name="captch"></form>',{headers:denied?{'X-Frame-Options':'SAMEORIGIN'}:{}})
+  })
+  const r=await discover(html,page,0)
+  assert.deepEqual(r.checks,[{url,name:'MixDrop'}])
+  assert.deepEqual(r.streams,[])
+  assert.deepEqual(r.players,[])
+  assert.deepEqual(calls,['GET','GET'])
+  denied=true
+  assert.deepEqual((await discover(html,page,0)).checks,[])
+  for(const raw of [url+'&next=abc',url.replace('.cc','.cc.evil.com'),url.replace('safe.php','other')])assert.equal(verificationURL(raw),'')
+})
