@@ -2,10 +2,12 @@
 // boundary. It cannot reach production D1, /admin, Firebase or a production Worker.
 import {createServer} from 'node:http'
 import {readFileSync,statSync} from 'node:fs'
-import {extname} from 'node:path'
+import {extname,dirname} from 'node:path'
+import {extensionId,extensionZip} from './auratv/bundle.mjs'
 import {catalogueService} from '../_worker/cms.mjs'
 import {localDB} from './sqlite.mjs'
 const {db}=localDB(process.argv[2])
+const installer=extensionZip(dirname(process.argv[2]),process.env.CODEX_PREVIEW_HOST)
 const env={DB:db,viewer:{external:false},RAKUTEN_CATALOG:'enabled'}
 const ctx={waitUntil(task){task.catch(()=>{})}}
 const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript',
@@ -19,6 +21,7 @@ const html=head+'</head><body>'+main+scripts.map(f=>'<script src="/'+f+'.js"></s
 const bootstrap=`
 window.auraSession={
  auth:{app:{options:{projectId:'private-cloud'}}},user:{uid:'owner'},
+ requirePlayer:true,extensionId:${JSON.stringify(extensionId)},
  api(url,options){
    const u=new URL(url,location.href)
    if(u.origin==='https://aura-tv-cms.dev-ryzn.workers.dev')return fetch('/api'+u.pathname+u.search,options)
@@ -48,6 +51,11 @@ const server=createServer(async(req,res)=>{
    if(req.method!=='GET'&&req.method!=='HEAD')return send(405,'text/plain','')
    if(path==='/')return send(200,'text/html; charset=utf-8',html)
    if(path==='/preview.js')return send(200,types['.js'],bootstrap)
+   if(path==='/playback-host.mjs')return send(200,types['.mjs'],readFileSync('playback-host.mjs'))
+   if(path==='/AuraTv.zip'){
+     res.setHeader('Content-Disposition','attachment; filename="AuraTv.zip"')
+     return send(200,'application/zip',installer)
+   }
    const type=types[extname(path)]
    if(allowed.test(path)&&type&&!path.includes('..')&&statSync('.'+path,{throwIfNoEntry:false})?.isFile())
      return send(200,type,readFileSync('.'+path))

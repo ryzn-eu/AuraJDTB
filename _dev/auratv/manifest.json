@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "AuraTv",
+  "version": "0.2.0",
+  "description": "Abilita i film di Aura TV e riapre la scheda del film quando il player di Rakuten TV torna alla home italiana.",
+  "minimum_chrome_version": "102",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqTRwQB9nbWZktcKC5ZfRtYfE3t1G1brm5P3B7CtblVPUdmf39iz114oKDIbH8RWNHviEeSebXgFkm+WKreeck5U8BJWDjhqiS6a7WuqfMMUkDld5i5rjbQoVrv/nAfC0o2aJhNbUPOLTIDagXhouFwWEvsM2tOVRHx8pa6entW8jt7BGeXL0WTLe+Jsey01pO+17p5urfnx8trgDzasHF7zVLzhufb+KhHxLDbJ22LD3EdkHpmY16RoMNVqXPCDuOM8rCBbZsrSIKzydfm4nkJ9JsK5wKLDqabvtc0UOm20auzbJbbgUg/hs5GCYUuBvesYdq8nY7aMiYUQhz7n0GQIDAQAB",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.rakuten.tv/*"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "http://127.0.0.1:3000/*"
+    ]
+  },
+  "action": {
+    "default_title": "Torna ad Aura TV",
+    "default_icon": "aura.png"
+  },
+  "icons": {
+    "128": "aura.png"
+  },
+  "background": {
+    "service_worker": "rientro.js"
+  }
+}

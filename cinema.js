@@ -316,12 +316,32 @@ stage.addEventListener('fullscreenchange',()=>{
 window.addEventListener('pageshow',e=>{
  if(e.persisted&&detail.open&&detail.classList.contains('movie'))hide(detail)
 })
-async function openFilm(i,key){
+let launchTicket=0
+async function openFilm(i,key,external=false){
  const item=additions.get(i)
  if(!item||item.comingSoon)return
- if((item.providerAdded||item.linked)&&!item.ready){
-   return openProvider(item)
+ const launch=++launchTicket
+ external=external||!!((item.providerAdded||item.linked)&&!item.ready)
+ const url=external&&providerLink(item)
+ if(external&&!url)return notice('Disponibilità da verificare.')
+ // One check for every on-demand entry point, including retries and alternative sources.
+ if(!item.station&&(window.auraSession?.requirePlayer||window.AuraTvNative)){
+   const fromSheet=story.open,fromView=view
+   const current=()=>launch===launchTicket&&item===additions.get(i)&&fromView===view&&
+     fromSheet===story.open&&(!fromSheet||sheetState?.i===i)
+   try{
+     const {preparePlayback}=await import('./playback-host.mjs')
+     if(!current())return
+     const host=await preparePlayback(item,url,current)
+     if(!host||!current())return
+     if(external&&host.open){
+       if(providerLink(item)!==url)return notice('Disponibilità da verificare.')
+       await host.open()
+       return
+     }
+   }catch{if(current())notice('Impossibile verificare il player. Riprova.');return}
  }
+ if(external)return openProvider(item)
  playbackController?.abort()
  playbackController=new AbortController()
  const session=playSession={signal:playbackController.signal,failures:[]}
@@ -462,10 +482,7 @@ document.addEventListener('click',e=>{
    if(isTV(i)||isRadio(i))openFilm(i)
    else showStory(i)
  }
- if(d.provider!=null){
-   const m=additions.get(Number(d.provider))
-   return openProvider(m)
- }
+ if(d.provider!=null)return openFilm(Number(d.provider),undefined,true)
  if(d.start!=null)openFilm(Number(d.start),d.key)
  if(d.slide!=null){rotate(Number(d.slide));$('#dots [aria-pressed=true]').focus({preventScroll:true})}
  if(d.full!=null)expand(b.closest('dialog'))

@@ -429,3 +429,17 @@ button.tile{min-width:0}
 @media(max-width:690px){.trending-row .rank-arrow{display:none}}
 
 .poster .soon-badge{position:absolute;bottom:.65em;left:.65em;background:#100e20ed;color:#fff;border:1px solid #ffffff36;border-radius:2em;padding:.35em .72em;font-size:clamp(10px,.85vw,14px);font-weight:600}
+
+/* Private preview · on-demand playback setup */
+#installAura{width:min(30em,92vw);font-size:clamp(15px,1.08vw,18px);padding:1.75em;max-height:91dvh;background:#171a24}
+#installAura .close{float:right;border-radius:50%;width:2.2em;height:2.2em;background:#ffffff10}
+#installAura img{display:block;border-radius:12px}
+#installAura h2{margin:.65em 0 .3em;min-height:0;font-size:1.65em;letter-spacing:-.03em}
+#installAura p{font-size:.98em;color:#d0d4df;margin:0}
+#installAura a{display:flex;align-items:center;justify-content:center;text-decoration:none}
+#installAura ol{margin:1.35em 0 0;padding-left:1.5em;color:#cccfdb;font-size:.94em;line-height:1.5}
+#installAura li{padding-left:.24em;margin-top:.7em}
+#installAura li::marker{font-weight:650;color:#ff7289}
+#installAura b{color:#f7f8fb;font-weight:550}
+#installAura .copyAddress{display:inline;color:#fff;text-decoration:underline;text-underline-offset:.2em;user-select:text}
+#installAura [role=status]:not(:empty){display:block;font-size:.9em;margin-top:.8em;text-align:center}

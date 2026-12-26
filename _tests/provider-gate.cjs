@@ -1,0 +1,50 @@
+// Run against the actual private preview, without AuraTv installed.
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const origin='http://127.0.0.1:3000/'
+;(async()=>{
+ const b=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium'})
+ try{
+   const p=await b.newPage({locale:'it-IT',viewport:{width:1366,height:840}})
+   const errors=[],starts=[]
+   p.on('pageerror',e=>errors.push(e.message))
+   p.on('request',r=>{
+     if(r.resourceType()==='media'||r.url().includes('/it/player/')||r.url().includes('/api/play?'))starts.push(r.url())
+   })
+   p.setDefaultTimeout(18000)
+   await p.goto(origin+'#film/gp-5718',{waitUntil:'domcontentloaded'})
+   const modal=p.locator('#installAura')
+   const external=p.locator('#story [data-provider]')
+   await external.click()
+   await modal.waitFor()
+   assert.equal(await modal.locator('h2').innerText(),'Installa AuraTv')
+   if(process.env.AURA_SHOT)await p.screenshot({path:process.env.AURA_SHOT})
+   const [download]=await Promise.all([p.waitForEvent('download'),modal.locator('a[download]').click()])
+   assert.equal(download.suggestedFilename(),'AuraTv.zip')
+   assert.equal(await download.failure(),null)
+   await modal.locator('.close').click()
+   await p.locator('#story [data-start]').click()
+   await modal.waitFor()
+   assert.equal(await p.locator('#detail').isVisible(),false)
+   await Promise.all([p.waitForEvent('domcontentloaded'),modal.locator('.reloadAura').click()])
+   await external.waitFor()
+   assert.equal(p.url(),origin+'#film/gp-5718')
+   await p.locator('#story .close').click()
+   await p.locator('#find').click()
+   const film=await p.evaluate(()=>{
+     const i=values.find(i=>readyFilm(i)&&!providerLink(additions.get(i)))
+     return {title:films[i][0],i}
+   })
+   await p.locator('#query').fill(film.title)
+   await p.locator('#catalog [data-film="'+film.i+'"]').first().click()
+   await p.locator('#story [data-start]').first().click()
+   await modal.waitFor()
+   await p.keyboard.press('Escape')
+   await modal.waitFor({state:'detached'})
+   assert.equal(await p.locator('#detail').isVisible(),false)
+   assert.equal(await p.locator('#story').isVisible(),true)
+   assert.deepEqual(starts,[])
+   assert.deepEqual(errors,[])
+   console.log('No extension: provider, fallback and catalogue film blocked. Download, close and reload passed.')
+ }finally{await b.close()}
+})()

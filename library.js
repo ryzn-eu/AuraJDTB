@@ -183,11 +183,9 @@ function restoreArchive(index){
    archiveDone=true
  }catch{}
 }
-function openProvider(m){
- const url=providerLink(m)
- if(!url||m.comingSoon)return notice('Disponibilità da verificare.')
+function rememberFilm(m){
  const id=m.playId
- if(!/^[a-z0-9-]{1,60}$/.test(id))return
+ if(typeof id!=='string'||!/^[a-z0-9-]{1,60}$/.test(id))return false
  const previous={id,view,query:query.value.slice(0,160),category,maxItems,scrollY:window.scrollY,
    tab:sheetState?.tab,top:story.scrollTop,collection:view==='Raccolta'?collectionKeys.name:'',saved:Date.now()}
  try{
@@ -196,6 +194,12 @@ function openProvider(m){
  }catch{/* Storage may be disabled or full. The film ID remains in history. */}
  try{localStorage.setItem(returnKey()+':resume',JSON.stringify({id,saved:previous.saved}))}catch{}
  try{history.replaceState(history.state,'','#film/'+id)}catch{}
+ return true
+}
+function openProvider(m){
+ const url=providerLink(m)
+ if(!url||m.comingSoon)return notice('Disponibilità da verificare.')
+ if(!rememberFilm(m))return
  try{
    // In a preview frame a _self navigation would put the player inside an
    // iframe, which the provider forbids. Never request a new tab or window.
