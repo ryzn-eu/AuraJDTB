@@ -1,0 +1,33 @@
+name: Publish Auratv Fallback assets
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing Aura TV release tag
+        default: auratv-48
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Upload the signed APK and script already published in the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^auratv-[0-9]+[a-z]?$ ]]
+          gh release view "$TAG" --json tagName --jq .tagName
+          for file in assets/Auratv-Fallback.apk aura-return.user.js; do
+            gh api "repos/$GH_REPO/contents/$file?ref=$TAG" -H "Accept: application/vnd.github.raw+json" > "${file##*/}"
+          done
+          unzip -tq Auratv-Fallback.apk
+          grep -q '^// ==UserScript==' aura-return.user.js
+          sha256sum Auratv-Fallback.apk aura-return.user.js > SHA256SUMS.txt
+          gh api "repos/$GH_REPO/contents/_android/Installazione.md?ref=$GITHUB_SHA" -H "Accept: application/vnd.github.raw+json" > Installazione.md
+          gh release upload "$TAG" Auratv-Fallback.apk aura-return.user.js SHA256SUMS.txt Installazione.md
