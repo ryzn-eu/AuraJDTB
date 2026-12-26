@@ -28,9 +28,3 @@ export function videoURL(value){
   }catch{}
   return ''
 }
-
-// A verification page is never passed to <video> or counted as a play.
-export function verificationURL(value){
-  if(typeof value!=='string'||value.length>512)return ''
-  return /^https:\/\/safego\.cc\/safe\.php\?url=[A-Za-z0-9+/%_-]+={0,2}$/.test(value)?value:''
-}

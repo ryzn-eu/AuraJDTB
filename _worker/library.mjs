@@ -1,0 +1,127 @@
+import {web} from './catalog.mjs'
+import {source,readChannel,alternateSeries} from './sites.mjs'
+import {combine,plain} from './metadata.mjs'
+import {resolveAll} from './episodes.mjs'
+import {videoURL} from '../players.mjs'
+
+const guard='https://guardoseries.autos/serie/'
+const euro='https://eurostream.buzz/'
+const safe=promise=>promise.catch(()=>({unavailable:true}))
+const exact=(film,alternate)=>alternate&&film.page.startsWith(euro)
+function joined(a,b){
+  const genres=combine(a,b).genres
+  return {...a,...b,...(genres?{genres}:{})}
+}
+// Update only metadata on published cards. A concurrent staff change wins.
+export async function refreshDetails(db,rows){
+  const now=Date.now(),queue=[]
+  let alternate=false
+  for(const row of rows){
+    row.items=JSON.parse(row.movies)
+    for(const film of row.items){
+      if(film.page?.startsWith(guard))alternate=true
+      if(film.pending&&film.page&&(film.metaVersion!==2||!film.checkAfter||film.checkAfter<now))queue.push([row,film])
+    }
+  }
+  const touched=new Set()
+  await Promise.all(queue.slice(0,5).map(async ([row,film])=>{
+    const [main,other]=await Promise.all([
+      safe(readChannel(film.page,null,0,'','catalog')),
+      exact(film,alternate)?safe(alternateSeries(plain(film.title),null,'catalog')):{}
+    ])
+    const meta=joined(main.info||{},other.info||{})
+    if(film.poster)delete meta.poster
+    if(film.checkAfter&&(!film.metaVersion||/altadefinizione|cb01/i.test(film.description)))delete film.description
+    Object.assign(film,meta,{metaVersion:2})
+    const labels=main.episodes?.length?main.episodes:other.episodes
+    if(labels?.length){
+      film.seasons=new Set(labels.map(x=>x.split(' ')[0])).size
+      film.episodeCount=labels.length
+      film.firstEpisode=labels[0]
+      film.latest=labels.at(-1)
+      film.series=true
+    }
+    film.checkAfter=now+(Object.keys(meta).length||labels?.length?21600000:3600000)
+    touched.add(row)
+  }))
+  for(const row of touched){
+    const value=JSON.stringify(row.items)
+    if(new TextEncoder().encode(value).length>1800000)continue
+    await db.prepare('UPDATE sources SET movies=? WHERE id=? AND published=1 AND movies=?').bind(value,row.id,row.movies).run()
+  }
+}
+export async function media(db,params,reply){
+  const id=params.get('id'),index=params.get('episode'),label=params.get('key')
+  const variant=params.get('variant')||'0',info=params.get('info')==='1'
+  if(!/^(?:[0-2]|auto)$/.test(variant)||!/^[a-f0-9-]{36}$/.test(id)||index!==null&&!/^\d{1,3}$/.test(index)||
+     label!==null&&!/^S\d{1,3} E\d{1,4}$/.test(label)||label!==null&&index!==null)return reply({},400)
+  const row=await db.prepare(`SELECT m.value AS movie,
+    EXISTS (SELECT 1 FROM sources c,json_each(c.movies) n WHERE c.published=1
+      AND json_extract(n.value,'$.page') LIKE 'https://guardoseries.autos/serie/%') AS alternate
+    FROM sources s,json_each(s.movies) m WHERE s.published=1 AND json_extract(m.value,'$.kind')='film'
+    AND json_extract(m.value,'$.playId')=? LIMIT 1`).bind(id).first()
+  if(!row)return reply({},404)
+  const film=JSON.parse(row.movie)
+  if(!film.page)return reply(await resolveAll(film.streams||[film.url]))
+  const title=plain(film.title)
+  const mode=info?'info':''
+  const other=key=>safe(alternateSeries(title,key,mode))
+  const useOther=exact(film,row.alternate)&&variant!=='1'
+  const selector=label??(index===null?null:Number(index))
+  const [result,parallel]=await Promise.all([
+    safe(readChannel(film.page,selector,variant==='auto'?variant:Number(variant),'',mode)),
+    useOther&&index===null?other(selector):null
+  ])
+  const second=parallel||(useOther&&result.episode&&result.languages?.[Number(variant)]!=='SUB ITA'?await other(result.episode):{})
+  const labels=result.episodes?.length?result.episodes:second.episodes
+  return reply({
+    episodes:labels,titles:{...second.titles,...result.titles},info:joined(result.info||{},second.info||{}),
+    streams:[...new Set([...(result.streams||[]),...(second.streams||[])])].filter(videoURL).slice(0,12),
+    languages:result.languages||[],blocked:!!(result.blocked||second.blocked),missing:!!(result.missing||second.missing),
+    unavailable:!!(result.issue||result.unavailable||second.unavailable)
+  })
+}
+export function webCards(cards){
+  const used=new Set(),movies=[]
+  for(const entry of cards){
+    const page=source(entry?.page),title=plain(entry?.title)
+    if(!page||page.pathname==='/'||!title||used.has(page.href))continue
+    used.add(page.href)
+    const poster=web(entry.poster)
+    movies.push({kind:'film',pending:true,title,page:page.href,poster,year:'',genre:'Videoteca',
+      series:page.pathname.startsWith('/serie/')||page.pathname.startsWith('/serie-tv/')})
+  }
+  return movies
+}
+export async function renewWeb(roots,old){
+  const updates=await Promise.all(roots.map(async url=>{
+    const result=await readChannel(url)
+    if(!result.titles?.length)throw Error('Canale non disponibile.')
+    return webCards(result.titles)
+  }))
+  const fresh=new Map(updates.flat().map(m=>[m.page,m]))
+  const prior=new Map(old.filter(m=>m.page).map(m=>[m.page,m]))
+  const added=[...fresh.values()].filter(m=>!prior.has(m.page))
+  // Retain older seasons and other published entries when a title leaves the front page.
+  const movies=[...added,...old.map(m=>{
+    const next=fresh.get(m.page)
+    return next?{...m,poster:next.poster||m.poster,title:next.title,checkAfter:0}:m
+  })]
+  if(movies.length>1000||new TextEncoder().encode(JSON.stringify(movies)).length>1700000)throw Error('Raccolta troppo grande.')
+  return {movies,skipped:0}
+}
+
+// No arbitrary URL proxy. Only use the artwork stored on a published source.
+export async function cover(id,db,cors){
+  const missing=()=>new Response(null,{status:404,headers:cors})
+  if(!/^[a-f0-9-]{36}$/.test(id))return missing()
+  const row=await db.prepare(`SELECT json_extract(m.value,'$.poster') AS image
+    FROM sources s,json_each(s.movies) m WHERE s.published=1
+    AND json_extract(m.value,'$.playId')=? LIMIT 1`).bind(id).first()
+  const url=web(row?.image)
+  if(!/^https:\/\/(?:eurostream\.buzz\/wp-content\/uploads|image\.tmdb\.org\/t\/p|guardoseries\.autos\/wp-content\/uploads)\/[\w./-]+\.(?:png|jpe?g|webp|avif)$/i.test(url))return missing()
+  const res=await fetch(url,{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(6000),cf:{cacheTtlByStatus:{'200-299':86400}}})
+  const type=res.headers.get('content-type')?.split(';')[0]
+  if(!res.ok||!/^image\/(?:jpeg|png|webp|avif)$/i.test(type)||Number(res.headers.get('content-length'))>6000000)return missing()
+  return new Response(res.body,{headers:{...cors,'Content-Type':type,'Cache-Control':'public,max-age=21600'}})
+}

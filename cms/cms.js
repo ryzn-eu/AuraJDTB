@@ -30,7 +30,7 @@ async function api(action,data={}){
  return result
 }
 function reset(){
- version++;preview=null;get('library').replaceChildren();get('save').hidden=false;get('preview').hidden=true;get('items').replaceChildren()
+ version++;preview=null;get('channelsAuto').hidden=true;get('library').replaceChildren();get('save').hidden=false;get('preview').hidden=true;get('items').replaceChildren()
 }
 function element(tag,text){
  const node=document.createElement(tag);node.textContent=text;return node
@@ -124,7 +124,7 @@ document.querySelectorAll('[data-kind]').forEach(button=>button.onclick=()=>{
  updateKind()
 })
 get('kind').onchange=updateKind
-get('import').oninput=reset
+get('import').oninput=e=>{if(e.target.id!=='autoWeb')reset()}
 function library(channels){
  const session=preview,box=get('library')
  session.cards=channels.flatMap(c=>c.titles||[])
@@ -249,14 +249,14 @@ get('import').onsubmit=e=>{
   get('count').textContent=movies.length+(input.kind==='radio'?' stazioni · ':input.kind==='tv'?' canali TV · ':' film · ')+skipped+' voci escluse'
   if(input.kind==='film')editFilms(movies)
   else get('items').replaceChildren(...movies.map(m=>element('li',[m.title,m.year,m.pending?'Ricerca automatica':m.genre].filter(Boolean).join(' · '))))
-  if(result.channels){preview.url='';preview.auto=false;library(result.channels)}
+  if(result.channels){preview.url='';get('channelsAuto').hidden=!result.channels.some(x=>x.titles?.length);get('autoWeb').checked=preview.auto;library(result.channels)}
   get('preview').hidden=false;get('preview').scrollIntoView({block:'nearest'})
  })
 }
 get('save').onclick=()=>busy(get('save'),async()=>{
  if(!preview)return
  if(!preview.movies.length&&!preview.cards?.length)return
- const snapshot={...preview,movies:structuredClone(preview.movies)}
+ const snapshot={...preview,auto:preview.cards?.length?get('autoWeb').checked:preview.auto,movies:structuredClone(preview.movies)}
  await api('save',snapshot)
  get('import').reset();get('kind').value=section;updateKind();await sources()
  notify('Bozza salvata. Seleziona Pubblica per mostrarla su Aura TV.')

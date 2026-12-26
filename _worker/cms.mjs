@@ -1,4 +1,7 @@
-import {staffPreview,readChannel,source,alternateSeries} from './sites.mjs'
+import {staffPreview,readChannel,source} from './sites.mjs'
+import {cover,media,webCards,renewWeb,refreshDetails} from './library.mjs'
+import {plain} from './metadata.mjs'
+import {embedURL,videoURL} from '../players.mjs'
 import {lookup} from './posters.mjs'
 import {guide} from './guide.mjs'
 import {stations} from './stations.mjs'
@@ -25,9 +28,9 @@ export async function allowed(header,key=keys){
 }
 
 function assignIds(movies,previous=[]){
-  const prior=new Map(previous.map(m=>[m.url,m]))
+  const prior=new Map(previous.map(m=>[m.page||m.url,m]))
   for(const film of movies)if(film.kind==='film'){
-    const old=prior.get(film.url)
+    const old=prior.get(film.page||film.url)
     film.playId=old?.playId||crypto.randomUUID()
     for(const key of ['poster','description','duration','cast','director','year'])if(!film[key]&&old?.[key])film[key]=old[key]
   }
@@ -48,9 +51,11 @@ async function recordPlay(req,db){
 async function sync(db,row){
   const time=Date.now()
   try{
-    const {movies,skipped}=await load(row.url,row.kind)
     const prior=await db.prepare('SELECT movies FROM sources WHERE id=?').bind(row.id).first()
-    assignIds(movies,JSON.parse(prior.movies))
+    const old=JSON.parse(prior.movies)
+    const roots=row.url.startsWith('sites:')?row.url.slice(6).split(','):null
+    const {movies,skipped}=roots?await renewWeb(roots,old):await load(row.url,row.kind)
+    assignIds(movies,old)
     await db.prepare('UPDATE sources SET movies=?,updated=?,checked=?,issue=? WHERE id=? AND updated=?')
       .bind(JSON.stringify(movies),time,time,skipped?skipped+' voci escluse':'',row.id,row.updated).run()
     return movies.length
@@ -61,12 +66,22 @@ async function sync(db,row){
   }
 }
 async function catalog(db,ctx){
-  const {results}=await db.prepare('SELECT movies FROM sources WHERE published=1 ORDER BY updated DESC').all()
+  const {results}=await db.prepare('SELECT id,movies FROM sources WHERE published=1 ORDER BY updated DESC').all()
   const seen=new Set(),films=[],byTitle=new Map()
   for(const row of results){
     for(const movie of JSON.parse(row.movies)){
       if(movie.directory)continue
+      if(movie.page?.startsWith('https://guardoseries.autos/serie/'))movie.series=true
       delete movie.page
+      if(movie.checkAfter&&(!movie.metaVersion||/altadefinizione|cb01/i.test(movie.description)))delete movie.description
+      delete movie.metaVersion
+      delete movie.checkAfter
+      movie.title=plain(movie.title,160)
+      if(!movie.pending&&movie.kind==='film'&&movie.streams?.some(embedURL)){
+        movie.streams=movie.streams.filter(videoURL)
+        movie.url=movie.streams[0]
+        movie.pending=true
+      }
       if(movie.kind==='film'){
         const key=movie.title.toLowerCase()+'|'+movie.year
         const first=byTitle.get(key)
@@ -83,6 +98,7 @@ async function catalog(db,ctx){
       if(!seen.has(movie.url)){films.push(movie);seen.add(movie.url)}
     }
   }
+  if(results.some(r=>r.movies.includes('"pending":true')))ctx.waitUntil(refreshDetails(db,results).catch(()=>console.warn({event:'details_failed'})))
   // Update at most one opted-in source per request, keeping the previous snapshot on failure.
   ctx.waitUntil((async()=>{
     const now=Date.now()
@@ -98,7 +114,7 @@ async function catalog(db,ctx){
 export async function manage(db,route,data){
   if(route==='poster')return lookup(data.title,data.year).catch(()=>({}))
   if(route==='sources'){
-    const {results}=await db.prepare("SELECT id,name,json_array_length(movies) AS count,json_extract(movies,'$[0].kind') AS kind,published,auto,updated,issue,url<>'' AS linked FROM sources ORDER BY updated DESC").all()
+    const {results}=await db.prepare("SELECT id,name,json_array_length(movies) AS count,json_extract(movies,'$[0].kind') AS kind,published,auto,updated,issue,(url<>'' OR json_extract(movies,'$[0].page') IS NOT NULL) AS linked FROM sources ORDER BY updated DESC").all()
     return {sources:results}
   }
   const kind=['tv','radio'].includes(data.kind)?data.kind:'film'
@@ -110,20 +126,16 @@ export async function manage(db,route,data){
     if(!name||data.url&&!url)fail('Verifica il nome e il link della fonte.')
     const cards=kind==='film'&&Array.isArray(data.cards)?data.cards:[]
     const movies=cards.length&&!data.movies?.length?[]:clean(data.movies,kind).movies
-    const used=new Set()
-    for(const entry of cards){
-      const page=source(entry?.page),title=label(entry?.title)
-      if(!page||page.pathname==='/'||!title||used.has(page.href))continue
-      used.add(page.href)
-      movies.push({kind:'film',pending:true,title,page:page.href,poster:web(entry.poster),year:'',genre:'Videoteca'})
-    }
+    const incoming=webCards(cards)
+    movies.push(...incoming)
+    const roots=[...new Set(incoming.map(m=>new URL(m.page).origin+'/'))]
+    const link=roots.length&&roots.length<=12?'sites:'+roots.join(','):url
     if(!movies.length||movies.length>1000)fail('Salva da 1 a 1.000 titoli.')
-    if(cards.length&&url)fail('Le schede web richiedono una raccolta manuale.')
     assignIds(movies)
     if(new TextEncoder().encode(JSON.stringify(movies)).length>1500000)fail('Dividi la lista in raccolte più piccole.')
     const time=Date.now(),id=crypto.randomUUID()
     await db.prepare('INSERT INTO sources (id,name,url,movies,published,auto,updated,checked) VALUES(?,?,?,?,0,?,?,?)')
-      .bind(id,name,url,JSON.stringify(movies),data.auto===true&&url?1:0,time,time).run()
+      .bind(id,name,link,JSON.stringify(movies),data.auto===true&&link?1:0,time,time).run()
     return {id,count:movies.length}
   }
   if(typeof data.id!=='string'||data.id.length!==36)fail('Seleziona una fonte valida.')
@@ -132,6 +144,14 @@ export async function manage(db,route,data){
   if(route==='review'){
     const source=await db.prepare('SELECT movies FROM sources WHERE id=?').bind(row.id).first()
     return {movies:JSON.parse(source.movies)}
+  }
+  if(!row.url&&['sync','auto'].includes(route)){
+    const {movies}=await db.prepare('SELECT movies FROM sources WHERE id=?').bind(row.id).first()
+    const roots=[...new Set(JSON.parse(movies).map(m=>source(m.page)?.origin).filter(Boolean))]
+    if(roots.length&&roots.length<=12){
+      row.url='sites:'+roots.map(x=>x+'/').join(',')
+      await db.prepare("UPDATE sources SET url=? WHERE id=? AND url=''").bind(row.url,row.id).run()
+    }
   }
   if(route==='sync'&&row.url)return {count:await sync(db,row)}
   if(route==='publish')await db.prepare('UPDATE sources SET published=?,updated=? WHERE id=?').bind(data.publish===true?1:0,Date.now(),row.id).run()
@@ -148,30 +168,9 @@ export default {
       if(route==='/guide'&&req.method==='GET')return await guide(req,ctx,cors)
       if(route==='/stations'&&req.method==='GET')return await stations(req,ctx,cors)
       if(route==='/play'&&req.method==='POST')return await recordPlay(req,env.DB)
-      if(route==='/media'&&req.method==='GET'){
-        const params=new URL(req.url).searchParams,id=params.get('id'),index=params.get('episode'),variant=params.get('variant')||'0'
-        if(!/^[0-2]$/.test(variant)||!/^[a-f0-9-]{36}$/.test(id)||index!==null&&!/^\d{1,3}$/.test(index))return reply({},400)
-        const row=await env.DB.prepare(`SELECT json_extract(m.value,'$.page') AS page,
-          json_extract(m.value,'$.title') AS title,
-          EXISTS (SELECT 1 FROM sources c,json_each(c.movies) n WHERE c.published=1
-            AND json_extract(n.value,'$.page') LIKE 'https://guardoseries.autos/serie/%') AS alternate
-          FROM sources s,json_each(s.movies) m WHERE s.published=1 AND json_extract(m.value,'$.pending')=1
-          AND json_extract(m.value,'$.playId')=? LIMIT 1`).bind(id).first()
-        if(!row?.page)return reply({},404)
-        const result=await readChannel(row.page,index===null?null:Number(index),Number(variant)).catch(()=>({issue:true}))
-        if(row.alternate&&row.page.startsWith('https://eurostream.buzz/')&&result.episode&&
-          result.languages?.[Number(variant)]!=='SUB ITA'&&!result.streams?.length&&!result.players?.length){
-          const other=await alternateSeries(row.title,result.episode).catch(()=>({unavailable:true}))
-          result.streams=other.streams||[]
-          result.players=other.players||[]
-          result.missing=other.missing
-          result.blocked||=other.blocked
-          result.unavailable||=other.unavailable
-        }
-        return reply({episodes:result.episodes,checks:result.checks||[],streams:result.streams||[],players:result.players||[],
-          languages:result.languages||[],blocked:!!result.blocked,missing:!!result.missing,unavailable:!!(result.issue||result.unavailable)})
-    }
-    if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx)
+      if(route==='/cover'&&req.method==='GET')return await cover(new URL(req.url).searchParams.get('id'),env.DB,cors)
+      if(route==='/media'&&req.method==='GET')return await media(env.DB,new URL(req.url).searchParams,reply)
+      if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx)
       if(!route.startsWith('/admin/'))return reply({error:'Percorso non valido.'},404)
       if(!await allowed(req.headers.get('Authorization')))return reply({error:'Accesso riservato all’account staff.'},403)
       if(req.method!=='POST'||!req.headers.get('Content-Type')?.startsWith('application/json'))return reply({error:'Richiesta non valida.'},400)

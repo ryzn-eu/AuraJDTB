@@ -1,0 +1,176 @@
+{
+ "cast": [
+  {
+   "name": "Melanie Lynskey",
+   "role": "Adult Shauna Shipman",
+   "pic": "a8.jpg"
+  },
+  {
+   "name": "Christina Ricci",
+   "role": "Adult Misty Quigley",
+   "pic": "a3.jpg"
+  },
+  {
+   "name": "Juliette Lewis",
+   "role": "Adult Natalie Scatorccio",
+   "pic": "a15.jpg"
+  },
+  {
+   "name": "Sophie Thatcher",
+   "role": "Teen Natalie",
+   "pic": "a2.jpg"
+  },
+  {
+   "name": "Sophie Nélisse",
+   "role": "Teen Shauna",
+   "pic": "a9.jpg"
+  },
+  {
+   "name": "Tawny Cypress",
+   "role": "Adult Taissa Turner",
+   "pic": "a0.jpg"
+  }
+ ],
+ "episodes": {
+  "S1 E1": {
+   "runtime": 60,
+   "pic": "ep0.jpg"
+  },
+  "S1 E2": {
+   "runtime": 60,
+   "pic": "ep1.jpg"
+  },
+  "S1 E3": {
+   "runtime": 60,
+   "pic": "ep2.jpg"
+  },
+  "S1 E4": {
+   "runtime": 60,
+   "pic": "ep3.jpg"
+  },
+  "S1 E5": {
+   "runtime": 60,
+   "pic": "ep4.jpg"
+  },
+  "S1 E6": {
+   "runtime": 60,
+   "pic": "ep5.jpg"
+  },
+  "S1 E7": {
+   "runtime": 60,
+   "pic": "ep6.jpg"
+  },
+  "S1 E8": {
+   "runtime": 60,
+   "pic": "ep7.jpg"
+  },
+  "S1 E9": {
+   "runtime": 60,
+   "pic": "ep8.jpg"
+  },
+  "S1 E10": {
+   "runtime": 60,
+   "pic": "ep9.jpg"
+  },
+  "S2 E1": {
+   "runtime": 59,
+   "pic": "ep10.jpg"
+  },
+  "S2 E2": {
+   "runtime": 60,
+   "pic": "ep11.jpg"
+  },
+  "S2 E3": {
+   "runtime": 58,
+   "pic": "ep12.jpg"
+  },
+  "S2 E4": {
+   "runtime": 60,
+   "pic": "ep13.jpg"
+  },
+  "S2 E5": {
+   "runtime": 59,
+   "pic": "ep14.jpg"
+  },
+  "S2 E6": {
+   "runtime": 56,
+   "pic": "ep15.jpg"
+  },
+  "S2 E7": {
+   "runtime": 59,
+   "pic": "ep16.jpg"
+  },
+  "S2 E8": {
+   "runtime": 51,
+   "pic": "ep17.jpg"
+  },
+  "S2 E9": {
+   "runtime": 61,
+   "pic": "ep18.jpg"
+  },
+  "S3 E1": {
+   "runtime": 58,
+   "pic": "ep19.jpg"
+  },
+  "S3 E2": {
+   "runtime": 57,
+   "pic": "ep20.jpg"
+  },
+  "S3 E3": {
+   "runtime": 54,
+   "pic": "ep21.jpg"
+  },
+  "S3 E4": {
+   "runtime": 58,
+   "pic": "ep22.jpg"
+  },
+  "S3 E5": {
+   "runtime": 55,
+   "pic": "ep23.jpg"
+  },
+  "S3 E6": {
+   "runtime": 53,
+   "pic": "ep24.jpg"
+  },
+  "S3 E7": {
+   "runtime": 54,
+   "pic": "ep25.jpg"
+  },
+  "S3 E8": {
+   "runtime": 55,
+   "pic": "ep26.jpg"
+  },
+  "S3 E9": {
+   "runtime": 55,
+   "pic": "ep27.jpg"
+  },
+  "S3 E10": {
+   "runtime": 59,
+   "pic": "ep28.jpg"
+  },
+  "S4 E1": {
+   "runtime": 60,
+   "pic": "ep29.jpg"
+  },
+  "S4 E2": {
+   "runtime": 59,
+   "pic": "ep30.jpg"
+  },
+  "S4 E3": {
+   "runtime": 57,
+   "pic": "ep31.jpg"
+  },
+  "S4 E4": {
+   "runtime": 60,
+   "pic": "ep32.jpg"
+  },
+  "S4 E5": {
+   "runtime": 59,
+   "pic": "ep33.jpg"
+  },
+  "S4 E6": {
+   "runtime": 59,
+   "pic": "ep34.jpg"
+  }
+ }
+}

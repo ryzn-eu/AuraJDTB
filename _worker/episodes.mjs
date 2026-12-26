@@ -1,5 +1,6 @@
-import {web,publicPage,bodyText} from './catalog.mjs'
-import {embedURL,videoURL,verificationURL} from '../players.mjs'
+import {web,bodyText} from './catalog.mjs'
+import {plain,attr,metadata} from './metadata.mjs'
+import {embedURL,videoURL} from '../players.mjs'
 
 const frameHosts=new Set(['mloadm.cam','uqload.vc','vixsrc.to','uprot.net','clicka.cc','safego.cc'])
 const unique=items=>[...new Set(items)]
@@ -30,22 +31,44 @@ export function episodes(html,u){
       if(!media.length)continue
       const name='S'+Number(match[1])+' E'+Number(match[2])
       if(!list.has(name))list.set(name,{variants:new Map()})
-      const {variants}=list.get(name)
+      const entry=list.get(name),{variants}=entry
+      const title=plain(line.slice(match.index+match[0].length).split(/<a\b/i)[0]).replace(/\s*[-–—:|]+$/,'').trim()
+      if(title&&(!entry.title||language==='ITA'))entry.title=title
       variants.set(language,unique([...(variants.get(language)||[]),...media]).slice(0,8))
     }
   }
-  return [...list].slice(0,1000)
+  return [...list].sort(([a],[b])=>a.localeCompare(b,'it',{numeric:true})).slice(0,1000)
 }
 const headers={redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer'}
-function direct(html,url){
-  try{
-    return publicPage(html,url).movies.flatMap(m=>m.streams||[m.url])
-      .filter(x=>!/trailer|teaser|preview/i.test(x)&&videoURL(x))
-  }catch{return []}
+export function direct(html,url){
+  const links=[]
+  const add=raw=>{
+    if(typeof raw!=='string')return
+    const value=web(absolute(raw,url))
+    if(value&&videoURL(value)&&!/trailer|teaser|preview|preroll|\/ads?\//i.test(value))links.push(value)
+  }
+  const visit=(data,depth=0)=>{
+    if(!data||depth>5||links.length>24)return
+    if(typeof data==='string')return add(data)
+    if(Array.isArray(data))return data.slice(0,24).forEach(item=>visit(item,depth+1))
+    if(/trailer|teaser|preview|advert/i.test(data.name||data.title||''))return
+    for(const key of ['file','src','source','sources','contentUrl','video','@graph','playlist','hls','streams'])if(Object.hasOwn(data,key))visit(data[key],depth+1)
+  }
+  for(const [,json] of html.matchAll(/<script\b[^>]*type=["']application\/(?:ld\+)?json["'][^>]*>([\s\S]*?)<\/script>/gi)){
+    try{visit(JSON.parse(json))}catch{}
+  }
+  const markup=html.replace(/<(script|noscript|style)\b[^>]*>[\s\S]*?<\/\1>/gi,'').replace(/<audio\b[^>]*>[\s\S]*?<\/audio>/gi,'')
+  for(const [tag] of markup.matchAll(/<(?:meta|video|source|a)\b[^>]{1,4096}>/gi)){
+    if(/trailer|preview|teaser|preroll|type=["'](?:image|audio)/i.test(tag))continue
+    if(/^<meta/i.test(tag)){
+      if(/^og:video(?::url|:secure_url)?$/i.test(attr(tag,'property')))add(attr(tag,'content'))
+    }else add(attr(tag,'data-src')||attr(tag,'src')||attr(tag,'href'))
+  }
+  return unique(links).slice(0,12)
 }
 async function resolve(raw,signal,depth=0){
   const url=web(raw)
-  if(!url)return {}
+  if(!url||depth>3)return {}
   const host=new URL(url).hostname
   const player=embedURL(raw)
   if(player&&host==='loadm.cam'){
@@ -60,10 +83,10 @@ async function resolve(raw,signal,depth=0){
     }
     const target=JSON.parse(await bodyText(result,16000)).url
     if(!web(target))return {missing:true}
-    return {players:[player]}
+    return resolve(target,signal,depth+1)
   }
   if(videoURL(url))return {streams:[url]}
-  if(!frameHosts.has(host))return player?{players:[player]}:{}
+  if(!frameHosts.has(host)&&(!player||/youtube|vimeo/.test(host)))return {}
   const response=await fetch(url,{...headers,signal})
   if(!response.ok){
     await response.body?.cancel()
@@ -74,60 +97,51 @@ async function resolve(raw,signal,depth=0){
     return {blocked:[401,403,451].includes(response.status)}
   }
   const html=await bodyText(response,1500000)
-  const denied=response.headers.get('x-frame-options')||/frame-ancestors/i.test(response.headers.get('content-security-policy')||'')
-  if(host==='safego.cc'){
-    // Keep interactive steps on the provider's own origin. Never submit the form here.
-    if(/<form\b/i.test(html)&&/<input\b/i.test(html)){
-      return !denied&&depth>0&&verificationURL(url)?{verification:url}:{blocked:true}
-    }
-    const center=html.match(/<center\b[^>]*>([\s\S]{0,5000}?)<\/center>/i)?.[1]
-    const link=center?.match(/<a\b[^>]{0,1024}?\shref\s*=\s*["']([^"']+)["']/i)
-    if(link&&depth<3){
-      const target=absolute(link[1],url)
-      if(target&&target!==url)return resolve(target,signal,depth+1)
-    }
-  }
+  if(/<form\b[\s\S]{0,8000}?<input\b/i.test(html)&&(/captcha|challenge-form/i.test(html)||host==='safego.cc'))return {blocked:true}
   const streams=direct(html,url)
-  const players=frames(html,url).map(embedURL).filter(Boolean)
-  if(new URL(url).hostname==='uprot.net'){
+  const nested=frames(html,url)
+  if(host==='safego.cc'||host==='uprot.net'){
     for(const [,href] of html.matchAll(/<a\b[^>]{0,1024}?\shref=["']([^"']+)["']/gi)){
-      const target=embedURL(absolute(href,url))
-      if(target&&new URL(target).hostname==='maxstream.video')players.push(target)
+      const target=absolute(href,url)
+      if(embedURL(target)||videoURL(target))nested.push(target)
     }
   }
-  if(!streams.length&&!players.length&&player&&!denied&&/text\/html/i.test(response.headers.get('content-type')||''))players.push(player)
-  return {streams,players}
+  if(streams.length||depth>=3)return {streams}
+  const next=nested.find(x=>x!==url&&(embedURL(x)||videoURL(x)||frameHosts.has(new URL(x).hostname)))
+  return next?resolve(next,signal,depth+1):{}
 }
-export async function discover(html,u,index,variant=0){
+export async function resolveAll(links){
+  const signal=AbortSignal.timeout(6000)
+  const results=await Promise.allSettled(unique(links).slice(0,10).map(raw=>resolve(raw,signal)))
+  const resolved=results.map(r=>r.value||{})
+  return {
+    streams:unique(resolved.flatMap(r=>r.streams||[])).slice(0,12),
+    blocked:resolved.some(r=>r.blocked),missing:resolved.some(r=>r.missing),
+    unavailable:results.some(r=>r.status==='rejected')
+  }
+}
+export async function discover(html,u,index,variant=0,mode=''){
   const rows=episodes(html,u)
-  if(rows.length&&index===null)return {episodes:rows.map(([name])=>name)}
+  const info=index===null?metadata(html,u):undefined
+  if(index===null&&(rows.length||mode==='catalog'))return {
+    info,episodes:rows.map(([name])=>name),
+    titles:Object.fromEntries(rows.filter(([,x])=>x.title).map(([name,x])=>[name,x.title]))
+  }
   const row=typeof index==='string'?rows.find(([key])=>key===index):rows[index]
   const choice=row?.[1]
   if(index!==null&&!choice)return {streams:[]}
   const page=choice?.url||u.href
   const languages=choice?.variants?[...choice.variants.keys()].sort((a,b)=>a.localeCompare(b)):[]
-  const media=choice?.variants?.get(languages[variant])
+  const media=variant==='auto'&&choice?.variants?languages.flatMap(k=>choice.variants.get(k)):choice?.variants?.get(languages[variant])
   if(choice?.variants&&!media)return {streams:[],languages}
   if(choice?.url){
-    const res=await fetch(page,{...headers,signal:AbortSignal.timeout(6000)})
+    const res=await fetch(page,{...headers,signal:AbortSignal.timeout(6000),cf:{cacheTtlByStatus:{'200-299':600}}})
     if(!res.ok)return {streams:[],blocked:res.status===403}
     html=await bodyText(res,1500000)
   }
+  if(mode==='info')return {info:choice?.url?metadata(html,new URL(page)):{}}
   const links=media||frames(html,page)
   const streams=media?[]:direct(html,page)
-  const signal=AbortSignal.timeout(6000)
-  const results=await Promise.allSettled(unique(links).slice(0,8).map(raw=>resolve(raw,signal)))
-  const resolved=results.map(r=>r.value||{})
-  return {
-    streams:unique([...streams,...resolved.flatMap(r=>r.streams||[])]).slice(0,12),
-    players:unique(resolved.flatMap(r=>r.players||[])).slice(0,6),
-    checks:resolved.flatMap((r,n)=>{
-      if(!r.verification)return []
-      const key=new URL(links[n]).pathname.split('/')[1]
-      const name=new Map([['mix','MixDrop'],['tv','Turbovid'],['delta','DeltaBit']]).get(key)||'Fonte '+(n+1)
-      return [{url:r.verification,name}]
-    }),
-    episode:row?.[0],languages,blocked:resolved.some(r=>r.blocked),
-    missing:resolved.some(r=>r.missing),unavailable:results.some(r=>r.status==='rejected')
-  }
+  const result=await resolveAll(links)
+  return {...result,info,streams:unique([...streams,...result.streams]).slice(0,12),episode:row?.[0],languages}
 }

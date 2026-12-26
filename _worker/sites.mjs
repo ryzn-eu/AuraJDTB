@@ -1,3 +1,4 @@
+import {plain} from './metadata.mjs'
 import {discover} from './episodes.mjs'
 import {collect,fail,bodyText,publicPage,web} from './catalog.mjs'
 
@@ -39,7 +40,7 @@ export function inspect(html,u){
       let poster=''
       const src=attribute(img,'data-original')||attribute(img,'data-src')||attribute(img,'data-lazy-src')||attribute(img,'src')
       if(src)try{poster=web(new URL(src.replaceAll('&amp;','&'),page).href)}catch{}
-      titles.set(page.href,{poster,title:title.slice(0,160).replaceAll('&amp;','&'),page:page.href})
+      titles.set(page.href,{poster,title:plain(title,160),page:page.href})
       if(titles.size===120)break
     }
   }
@@ -53,16 +54,16 @@ export function inspect(html,u){
 // Match the exact public series title before resolving the same season and episode.
 // An ordinal position is not portable across channel catalogues.
 const slug=text=>text.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
-export async function alternateSeries(title,episode){
+export async function alternateSeries(title,episode,mode=''){
   const key=slug(title)
-  if(!key||key.length>120||!/^S\d+ E\d+$/.test(episode))return {}
-  return readChannel('https://guardoseries.autos/serie/'+key+'/',episode,0,key)
+  if(!key||key.length>120||episode!==null&&!/^S\d+ E\d+$/.test(episode))return {}
+  return readChannel('https://guardoseries.autos/serie/'+key+'/',episode,0,key,mode)
 }
-export async function readChannel(value,index=undefined,variant=0,expected=''){
+export async function readChannel(value,index=undefined,variant=0,expected='',mode=''){
   const u=source(value)
   if(!u)return {issue:'Indirizzo non supportato.'}
   const page=u.hostname==='guardoseries.autos'&&u.pathname==='/'?new URL('/serie/',u):u
-  const request=url=>fetch(url,{redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000)})
+  const request=url=>fetch(url,{redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000),cf:{cacheTtlByStatus:{'200-299':600}}})
   let response=await request(page.href)
   for(let i=0;i<2&&[301,302,303,307,308].includes(response.status);i++){
     const location=response.headers.get('location')
@@ -75,9 +76,9 @@ export async function readChannel(value,index=undefined,variant=0,expected=''){
   const html=await bodyText(response,1500000)
   if(expected){
     const name=html.match(/<title[^>]*>\s*([^|<]+)/i)?.[1]||''
-    if(slug(name.replaceAll('&amp;','&'))!==expected)return {}
+    if(slug(plain(name))!==expected)return {}
   }
-  if(index!==undefined)return discover(html,u,index,variant)
+  if(index!==undefined)return discover(html,u,index,variant,mode)
   return inspect(html,u)
 }
 

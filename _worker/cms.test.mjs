@@ -157,9 +157,9 @@ test('Keep language variants separate, preserve mirrors and follow only supporte
   const it=await discover(markup,home,0)
   assert.deepEqual(it.languages,['ITA','SUB ITA'])
   assert.deepEqual(it.streams,['https://media.example.org/1.mp4'])
-  assert.deepEqual(it.players,['https://mixdrop.co/e/example'])
+  assert.equal(it.players,undefined)
   assert.deepEqual((await discover(markup,home,0,1)).streams,['https://media.example.org/sub.m3u8'])
-  assert.deepEqual(calls,['https://clicka.cc/path','https://uprot.net/other'])
+  assert.deepEqual(calls,['https://clicka.cc/path','https://uprot.net/other','https://mixdrop.co/e/example'])
 })
 test('Keep a missing file distinct from a working player, match episode numbers on the other published channel',async t=>{
   const db=memory()
@@ -176,7 +176,7 @@ test('Keep a missing file distinct from a working player, match episode numbers 
     if(url.includes('clicka.cc'))return new Response('',{status:403})
     if(url.includes('/serie/'))return new Response('<title>Serie | Canale</title><a href="/episodio/serie-stagione-1-episodio-2"></a><a href="/episodio/serie-stagione-1-episodio-1"></a>')
     if(url.endsWith('episodio-1/'))return new Response('<iframe data-src="https://loadm.cam/#ep1"></iframe>')
-    if(url==='https://loadm.cam/api/public/resolve?file1=ep1&host=loadm.cam')return missing?new Response('',{status:404}):Response.json({url:'https://example.org/player'})
+    if(url==='https://loadm.cam/api/public/resolve?file1=ep1&host=loadm.cam')return missing?new Response('',{status:404}):Response.json({url:'https://example.org/episode.m3u8'})
     throw Error('unexpected URL')
   })
   assert.ok((await get()).blocked)
@@ -184,9 +184,9 @@ test('Keep a missing file distinct from a working player, match episode numbers 
   await manage(db,'publish',{id:b.id,publish:true})
   const item=await get()
   assert.ok(item.missing&&item.blocked)
-  assert.deepEqual(item.players,[])
+  assert.equal(item.players,undefined)
   missing=false
-  assert.deepEqual((await get()).players,['https://loadm.cam/#ep1'])
+  assert.deepEqual((await get()).streams,['https://example.org/episode.m3u8'])
   assert.equal(urls.some(x=>x.endsWith('episodio-2/')),false)
 })
 test('Veezie player links survive import and publication, unsafe destinations do not',async()=>{
@@ -200,7 +200,6 @@ test('Veezie player links survive import and publication, unsafe destinations do
 })
 test('Interactive steps stay on the provider, with no form submission or false stream',async t=>{
   const {discover}=await import('./episodes.mjs')
-  const {verificationURL}=await import('../players.mjs')
   const url='https://safego.cc/safe.php?url=example01=='
   const html='1x01 <a href="https://clicka.cc/mix/example">MixDrop</a>'
   const page=new URL('https://eurostream.buzz/serie/')
@@ -212,11 +211,55 @@ test('Interactive steps stay on the provider, with no form submission or false s
     return new Response('<form method="post"><input type="text" name="captch"></form>',{headers:denied?{'X-Frame-Options':'SAMEORIGIN'}:{}})
   })
   const r=await discover(html,page,0)
-  assert.deepEqual(r.checks,[{url,name:'MixDrop'}])
+  assert.equal(r.checks,undefined)
+  assert.ok(r.blocked)
   assert.deepEqual(r.streams,[])
-  assert.deepEqual(r.players,[])
+  assert.equal(r.players,undefined)
   assert.deepEqual(calls,['GET','GET'])
   denied=true
-  assert.deepEqual((await discover(html,page,0)).checks,[])
-  for(const raw of [url+'&next=abc',url.replace('.cc','.cc.evil.com'),url.replace('safe.php','other')])assert.equal(verificationURL(raw),'')
+  assert.ok((await discover(html,page,0)).blocked)
+})
+test('Extract declared media, ignore scripts, credentials and promotions',async()=>{
+ const {direct}=await import('./episodes.mjs')
+ assert.deepEqual(direct(`<script type="application/json">{"sources":[{"file":"../a.m3u8"}]}</script>
+ <meta property="og:video:url" content="/b.mp4"><video data-src="//site.org/c.webm">
+ <a href="/trailer.mp4"><source src="/secret.mp4?token=hidden">
+ <script>document.write('<video src="/trap.mp4">')</script>`,'https://site.org/series/file'),
+ ['https://site.org/a.m3u8','https://site.org/b.mp4','https://site.org/c.webm'])
+})
+test('Update covers and synopsis from public pages, retain previous data and IDs on failure',async t=>{
+ const db=memory()
+ const {id}=await manage(db,'save',{name:'Catalogo',cards:[{page:'https://guardoseries.autos/serie/test/',title:'Test'}]})
+ await manage(db,'publish',{id,publish:true})
+ const jobs=[]
+ const list=async()=>await (await app.fetch(new Request('https://unit.example.org/films'),{DB:db},{waitUntil(p){jobs.push(p)}})).json()
+ let fail=false
+ t.mock.method(globalThis,'fetch',async u=>u.endsWith('/serie/')?new Response('<a href="/serie/next/" title="Nuovo"><img data-src="/a.jpg"></a>'):
+   fail?new Response('',{status:500}):new Response(`<meta property="og:image" content="/poster.jpg">
+   <p class="f-desc">L&#8217;inizio</p><div class="mvic-info"><p><strong>Genere: </strong>Crime, Dramma</p>
+   <p><strong>attori: </strong>Uno, Due</p><a href="/episodio/test-stagione-1-episodio-2"></a>`))
+ const first=(await list()).films[0]
+ await Promise.all(jobs)
+ const after=(await list()).films[0]
+ assert.equal(after.description,'L’inizio')
+ assert.equal(after.cast,'Uno, Due')
+ assert.deepEqual(after.genres,['Crime','Drammatico'])
+ assert.equal(after.poster,'https://guardoseries.autos/poster.jpg')
+ assert.equal(after.latest,'S1 E2')
+ assert.equal(after.playId,first.playId)
+ assert.equal(after.page,undefined)
+ fail=true
+ await manage(db,'sync',{id})
+ await list()
+ await Promise.all(jobs)
+ const current=(await list()).films
+ assert.equal(current.length,2)
+ assert.equal(current[1].playId,first.playId)
+ assert.equal(current[1].description,after.description)
+ assert.equal(current[0].poster,'https://guardoseries.autos/a.jpg')
+})
+test('A recommendation below a missing synopsis never supplies a plot',async()=>{
+ const {metadata}=await import('./metadata.mjs')
+ const html='<meta name="description" content="Guardare Serie streaming italiano. Serie Altadefinizione, senza limiti guarda Serie cb01 serie in streaming."><div class="mvic-desc"><h3>Serie</h3><div class="simplesocialbuttons"></div><div class="mvic-info"></div><p class="f-desc">Trama di un altro titolo</p>'
+ assert.equal(metadata(html,new URL('https://guardoseries.autos/serie/serie/')).description,undefined)
 })

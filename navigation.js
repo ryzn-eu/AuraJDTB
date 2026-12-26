@@ -1,4 +1,4 @@
-const activeDialog=()=>document.querySelector('dialog[open]')
+const activeDialog=()=>document.querySelector('dialog[open]:not(#story)')||(story.open?story:null)
 function focusTV(node){
  if(!node)return
  node.focus({preventScroll:true})

@@ -12,54 +12,51 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Aura TV · Cinema, TV e Radio | Horizon</title>
 <meta name="description" content="Guarda Horizon Live, i film e i canali TV su Aura TV.">
-<meta name="theme-color" content="#090918">
+<meta name="theme-color" content="#090b11">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/assets/icon-192.png">
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(console.warn)</script>
 <link rel="canonical" href="https://www.auratv.it/">
 <link rel="icon" href="assets/aura.svg" type="image/svg+xml">
 <link rel="preload" href="assets/outfit.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/horizon.webp" as="image">
-<link rel="stylesheet" href="cinema.css?v=player19">
+
+<link rel="stylesheet" href="cinema.css?v=studio26">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute;height:0;width:0" aria-hidden="true"><defs><filter id="ink" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 .855  0 0 0 0 .025  0 0 -1.32 0 1.315"/></filter></defs></svg>
 <header id="top">
-  <button class="brand" data-nav="Home" aria-label="Aura TV, Home"><img src="assets/aura.svg" alt="" width="43" height="43"><span>Aura <b>TV</b></span></button>
-  <nav aria-label="Navigazione principale">
-    <button data-nav="Home" class="active">Home</button>
-    <button data-live><i class="live-dot"></i>In diretta</button>
-    <button data-nav="Film">Cinema</button>
-    <button data-nav="TV">TV</button>
-    <button data-nav="Radio">Radio</button>
-    <button data-nav="La mia lista">La mia lista</button>
-  </nav>
-  <div class="tools">
-    <button id="find" aria-label="Cerca" data-icon="search"></button>
-    <button id="connect" aria-label="Connetti TV"><i data-icon="cast"></i><span>Connetti TV</span></button>
-    <button id="account" aria-label="Accedi" title="Accedi"><i data-icon="user"></i></button>
-  </div>
+ <button class="navlogo" data-nav="Home" aria-label="Aura TV, Home"><img src="assets/aura.svg" alt=""><span>Aura <em>TV</em></span></button>
+ <nav aria-label="Navigazione principale">
+  <button data-nav="Home">Home</button><button data-nav="Serie TV">Serie TV</button><button data-nav="Film">Film</button>
+  <button data-nav="La mia lista">La mia lista</button><button data-live><span class="dot live-dot"></span>In diretta</button>
+  <button data-nav="TV">TV</button><button data-nav="Radio">Radio</button>
+ </nav>
+ <div class="tools"><button id="find" aria-label="Cerca" data-icon="search"></button>
+  <button id="connect" aria-label="Connetti TV" data-icon="cast"></button>
+  <button id="account" class="avatar" aria-label="Accedi" title="Accedi" data-icon="user"></button></div>
 </header>
+<div class="mobile mobnav">
+ <button data-nav="Home"><i data-icon="home"></i>Home</button><button data-nav="Serie TV"><i data-icon="box"></i>Serie TV</button>
+ <button data-nav="Cerca"><i data-icon="search"></i>Cerca</button><button data-nav="La mia lista"><i data-icon="bookmark"></i>La mia lista</button>
+ <button data-show="channels"><i data-icon="tv"></i>Altro</button>
+</div>
 <main>
-  <section id="hero" aria-label="In primo piano">
-    <div id="backdrop"></div><div class="snow" aria-hidden="true"></div>
-    <div id="spot"></div>
-    <div class="slides">
-      <div id="dots" aria-label="Selezione contenuto"></div>
-      <button data-step="-1" data-icon="left" aria-label="Precedente"></button>
-      <button data-step="1" data-icon="right" aria-label="Successivo"></button>
-    </div>
-  </section>
-  <section id="filters" hidden>
-    <h1 id="pageHeading"></h1>
-    <div class="field"><i data-icon="search"></i><input id="query" type="search" placeholder="Cerca film, TV o radio…" aria-label="Cerca nel catalogo" autocomplete="off"></div>
-    <div id="categories"></div>
+ <section id="hero" aria-label="In primo piano"></section>
+ <div id="browser">
+  <section id="filters" hidden><h1 id="pageHeading"></h1>
+   <label class="search"><i data-icon="search"></i><input id="query" type="search" placeholder="Cerca per titolo, attore o genere" aria-label="Cerca nel catalogo" autocomplete="off"></label>
+   <div id="categories" class="categories"></div>
   </section>
   <button id="auraRadio" hidden aria-label="Ascolta AURADIO"><img src="assets/auradio.svg" alt="AURADIO"><span>Ascolta AURADIO</span></button>
   <div id="catalog"></div>
-  <footer><span>Aura TV &nbsp; / &nbsp; Horizon</span><button data-show="help"><i data-icon="pad"></i>Comandi</button><button data-show="control">Telecomando</button>
-    <a id="staff" href="/cms/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>Staff</a>
-  </footer>
+ </div>
+ <footer><span>Aura TV · Horizon<br>Immagini e dati <a href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">TVmaze</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA</a></span>
+ <button data-show="help">Comandi</button><button data-show="control">Telecomando</button><a id="staff" href="/cms/">Staff</a></footer>
 </main>
+<dialog id="channels"><button class="close" data-icon="close" aria-label="Chiudi"></button><h2>Esplora</h2>
+ <button data-nav="Film">Film</button><button data-live>In diretta</button><button data-nav="TV">Canali TV</button><button data-nav="Radio">Radio</button><button data-nav="Avvisi">Avvisi</button>
+</dialog>
+<div class="toast none" role="status"></div>
 <dialog id="live" class="theater" aria-label="Horizon Live">
   <div class="playerbar">
     <button class="close" data-icon="back" aria-label="Torna alla Home"></button>
@@ -74,10 +71,15 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
 </dialog>
 <dialog id="detail" class="theater" aria-label="Film">
   <div class="playerbar"><button class="close" data-icon="back" aria-label="Indietro"></button><strong id="filmName"></strong>
-    <button id="changeSource" hidden>Cambia fonte</button><button id="pip" data-icon="pip" aria-label="Picture in Picture"></button><button data-full data-icon="full" aria-label="Schermo intero"></button></div>
+    <button id="pip" data-icon="pip" aria-label="Picture in Picture"></button><button data-full data-icon="full" aria-label="Schermo intero"></button></div>
   <div id="radioArt" hidden></div><video controls playsinline preload="none"></video><p id="status" role="status"></p><div id="info"></div>
 </dialog>
-<dialog id="story"><button class="close" data-icon="close" aria-label="Chiudi"></button><div id="storyInfo"></div></dialog>
+<dialog id="story" class="detail">
+ <header><button class="back close"><i data-icon="back"></i><span>Indietro</span></button><div class="tools">
+ <button data-nav="Cerca" data-icon="search" aria-label="Cerca"></button><button data-show="control" data-icon="cast" aria-label="Connetti TV"></button>
+ <button data-show="control" class="avatar" data-icon="user" aria-label="Profilo"></button></div></header>
+ <div id="storyInfo"></div>
+</dialog>
 <dialog id="help"><button class="close" data-icon="close" aria-label="Chiudi"></button>
   <h2>Comandi</h2><p>Usa le frecce o la levetta sinistra per spostarti.</p>
   <p><b>OK · Invio · A</b> &nbsp; Seleziona</p><p><b>Indietro · Esc · B</b> &nbsp; Torna indietro</p>
@@ -85,16 +87,17 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
   <p>Durante la diretta puoi usare i controlli del player BEAM. Per abbinare il telefono, scegli Connetti TV su entrambi i dispositivi.</p>
   <button class="primary" data-show="control">Connetti TV</button>
 </dialog>
-<dialog id="control"><button class="close" aria-label="Chiudi">×</button><h2>Telecomando</h2><p id="state"></p><button id="login">Accedi con Google</button><div id="pair" hidden><button id="screen">Usa come TV</button> <button id="phone">Usa come telecomando</button><div id="paircode"></div><div id="buttons" hidden><h3 id="now"></h3><div class="line"><button data-c="rew">−10 s</button><button data-c="toggle">▶ / Ⅱ</button><button data-c="ff">+10 s</button></div><div class="pad"><button data-c="up">↑</button><button data-c="left">←</button><button data-c="ok">OK</button><button data-c="right">→</button><button data-c="down">↓</button></div><div class="line"><button data-c="minus">−</button><button data-c="mute">Audio</button><button data-c="plus">+</button></div><div class="line"><button data-c="back">Indietro</button><button data-c="home">Home</button><button data-c="full">Espandi</button></div></div><p><button id="stop">Disconnetti</button></p></div></dialog>
+<dialog id="control"><button class="close" aria-label="Chiudi">×</button><h2>Telecomando</h2><p id="state"></p><button data-nav="Avvisi">I miei avvisi</button><button id="login">Accedi con Google</button><div id="pair" hidden><button id="screen">Usa come TV</button> <button id="phone">Usa come telecomando</button><div id="paircode"></div><div id="buttons" hidden><h3 id="now"></h3><div class="line"><button data-c="rew">−10 s</button><button data-c="toggle">▶ / Ⅱ</button><button data-c="ff">+10 s</button></div><div class="pad"><button data-c="up">↑</button><button data-c="left">←</button><button data-c="ok">OK</button><button data-c="right">→</button><button data-c="down">↓</button></div><div class="line"><button data-c="minus">−</button><button data-c="mute">Audio</button><button data-c="plus">+</button></div><div class="line"><button data-c="back">Indietro</button><button data-c="home">Home</button><button data-c="full">Espandi</button></div></div><p><button id="stop">Disconnetti</button></p></div></dialog>
 
 <script src="posters.js?v=18"></script>
-<script src="library.js?v=player19"></script>
-<script src="cinema.js?v=player19"></script>
-<script src="live.js?v=feste18"></script>
-<script src="navigation.js?v=player19"></script>
+<script src="library.js?v=studio26"></script>
+<script src="sheets.js?v=studio26"></script>
+<script src="cinema.js?v=studio26"></script>
+<script src="live.js?v=studio26"></script>
+<script src="navigation.js?v=studio26"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script defer src="firebase-config.js"></script>
-<script defer src="remote.js?v=feste18"></script>
+<script defer src="remote.js?v=studio26"></script>
 </body></html>
