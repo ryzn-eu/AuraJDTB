@@ -83,7 +83,7 @@ function filmActions(i,sheet,episode){
  const play='<button class="btn hot primary" data-start="'+i+'" data-key="'+escapeTV(episode)+'">'+icon('play')+'Riproduci'+
    (sheet&&episode?'<small>'+escapeTV(episode)+'</small>':'')+'</button>'
  if(external){
-   const destination='<button class="btn '+(primary?'':'hot primary')+'" data-provider="'+i+'" aria-label="Riproduci">'+icon('play')+(primary?'Rakuten TV incluso in Aura+':'Riproduci Ora ')+'</button>'
+   const destination='<button class="btn '+(primary?'':'hot primary')+'" data-provider="'+i+'" aria-label="Riproduci">'+icon('play')+(primary?'Incluso in Aura+':'Riproduci Ora ')+'</button>'
    if(primary)return play+(sheet?destination:'')
    return destination
  }
@@ -93,11 +93,11 @@ function filmActions(i,sheet,episode){
 function returnHelp(m){
  if(!providerLink(m)||window.AuraTvNative)return ''
  if(window.top!==window&&/^[a-z0-9-]{1,60}$/.test(m.playId)){
-   return '<div class="returnHelp"><a href="/#film/'+m.playId+'" target="_blank" rel="noopener noreferrer">Apri questa scheda nel browser</a> per usare Rakuten TV.</div>'
+   return '<div class="returnHelp"><a href="/#film/'+m.playId+'" target="_blank" rel="noopener noreferrer">Apri questa scheda nel browser</a> per avviare lo stream.</div>'
  }
  const note=installedAura()?'Chiudi la finestra del player per tornare ad Aura.':
    'Usa Indietro per tornare alla scheda del film.'
- return '<div class="returnHelp">Rakuten TV · Gratis con pubblicità. '+note+'</div>'
+ return '<div class="returnHelp">Rakuten TV · Incluso con Aura+ (1 Pubblicità ogni 2 ore di stream). '+note+'</div>'
 }
 function heroHTML(i,sheet=false,episode=''){
  if(i==null||i<0)return '<div class="hero"><div id="spot" class="copy"><h1 class="storyTitle">Aura TV</h1><button class="btn hot primary" data-nav="Serie TV">Esplora serie TV</button></div><div class="slides" id="dots" hidden></div></div>'
