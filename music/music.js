@@ -161,7 +161,7 @@ function profile(){
  const name=a.name||a.email.split('@')[0]
  return '<section class="accbody"><div class="row g12"><div class="avatar cent">'+esc(name.slice(0,2).toUpperCase())+'</div><div class="user"><strong>'+esc(name)+'</strong><p>'+esc(a.email)+'</p></div></div><div style="margin:15px 0">'+stats()+'</div>'+button('refresh','Verifica di nuovo la licenza','link')+
  (session.artist?button('artist','Apri Aura Artist '+I('ArrowUpRight')):a.project==='horizon-id-core'?button('link','Collega un profilo Aura Artist','link'):'')+
- '<h2>Preferenze</h2><div class="accountbox">'+Object.entries({history:'Cronologia di ascolto',ai:'Personalizza OrionBeat',sync:'Sincronizza gli ascolti'}).map(([k,t])=>'<label class="spread">'+t+'<input type="checkbox" data-pref="'+k+'" '+(p[k]?'checked':'')+'></label>').join('')+'<p>Se attivi OrionBeat, inviamo a Groq titoli, artisti e domande per personalizzare le risposte. La sincronizzazione salva i secondi di ascolto su Cloudflare.</p></div><h2>Il tuo artista preferito</h2><div class="accountbox"><strong>'+esc(fav||'Ascolta qualche brano per iniziare')+'</strong><p>'+esc(artistInfo?.text||(fav?(p.ai?'Informazioni pubbliche in aggiornamento.':'Attiva OrionBeat per scoprire di più.') :''))+'</p>'+(artistInfo?.source?button('source','Wikipedia '+I('ArrowUpRight',14),'link'):'')+'</div>'+button('chat','Apri OrionBeat '+I('Sparkles'))+(session.tracker?button('tracker','Santa Tracker','link'):'')+button('logout','Esci dall’account','link')+'</section>'
+ '<h2>Preferenze</h2><div class="accountbox">'+Object.entries({history:'Cronologia di ascolto',ai:'Personalizza Aura AI',sync:'Sincronizza gli ascolti'}).map(([k,t])=>'<label class="spread">'+t+'<input type="checkbox" data-pref="'+k+'" '+(p[k]?'checked':'')+'></label>').join('')+'<p>Se attivi Aura AI, inviamo a Groq titoli, artisti e domande per personalizzare le risposte. La sincronizzazione salva i secondi di ascolto su Cloudflare.</p></div><h2>Il tuo artista preferito</h2><div class="accountbox"><strong>'+esc(fav||'Ascolta qualche brano per iniziare')+'</strong><p>'+esc(artistInfo?.text||(fav?(p.ai?'Informazioni pubbliche in aggiornamento.':'Attiva Aura AI per scoprire di più.') :''))+'</p>'+(artistInfo?.source?button('source','Wikipedia '+I('ArrowUpRight',14),'link'):'')+'</div>'+button('chat','Apri Aura AI '+I('Sparkles'))+(session.tracker?button('tracker','Santa Tracker','link'):'')+button('logout','Esci dall’account','link')+'</section>'
 }
 async function bio(){
  if(!fav||!account()||!prefs().ai||artistBusy||artistInfo?.name===fav)return
@@ -184,7 +184,7 @@ const cover=t=>'<img alt="" src="https://i.ytimg.com/vi/'+esc(t.id)+'/hqdefault.
 const pickTrack=t=>'<button class="pick" data-play="'+esc(t.id)+'"><div class="cover">'+cover(t)+'<span class="play cent">'+I('Play',13)+'</span></div><b>'+esc(t.title)+'</b><span>'+esc(t.artist)+'</span></button>'
 function beat(){
  const prompt=!account()?'Accedi per ricevere due brani ogni sei ore.':!prefs().ai?'Attiva la personalizzazione in Account.':tracks.length<2?'Ascolta e salva altri brani per creare le tue scelte.':busy?'Sto scegliendo due brani…':'Suggerimenti non disponibili. Riprova.'
- return '<div class="beat"><div class="spread"><div class="row g9 beatlogo"><span class="orb cent" style="--s:17px">'+I('Sparkles')+'</span>OrionBeat</div>'+button('chat',I('MessageCircle',14)+' Chat','ask row g6')+'</div>'+
+ return '<div class="beat"><div class="spread"><div class="row g9 beatlogo"><span class="orb cent" style="--s:17px">'+I('Sparkles')+'</span>Aura AI</div>'+button('chat',I('MessageCircle',14)+' Chat','ask row g6')+'</div>'+
  (selection?.tracks?.length===2?'<p class="introbeat">'+esc(selection.reason)+'</p><div class="duet">'+selection.tracks.map(pickTrack).join('')+'</div><div class="newpair row">'+I('Clock3',13)+' &nbsp;Nuovi brani tra <b data-next></b></div>':'<div class="empty col"><p>'+prompt+'</p>'+button(!account()||!prefs().ai?'account':'choose',!account()?'Accedi':!prefs().ai?'Preferenze':'Aggiorna')+'</div>')+'</div>'
 }
 async function choose(){
@@ -192,12 +192,19 @@ async function choose(){
  const id=uid();busy=true;draw()
  try{
   const result=await api('picks',{consent:true,taste,tracks})
-  if(id===uid()&&prefs().ai&&result.tracks?.length===2)selection=result
- }catch{}finally{busy=false;draw()}
+  if(id===uid()&&prefs().ai&&result.tracks?.length===2&&Number(result.next)>now())selection=result
+ }catch{}finally{
+  if(id===uid()&&account()&&prefs().ai&&tracks.length>=2&&!(selection?.next>now())){
+   const period=21600000, slot=Math.floor(now()/period), start=slot%tracks.length
+   selection={tracks:[tracks[start],tracks[(start+1)%tracks.length]],reason:'Dalla tua libreria',next:(slot+1)*period}
+  }
+  busy=false
+  draw()
+ }
 }
 function chat(){
  const enabled=account()&&prefs().ai
- return '<div class="chats">'+(enabled?messages.map(m=>'<div class="msg '+m.role+'">'+esc(m.text)+'</div>').join('')+'<div class="chips col g6">'+['Perché hai scelto questi due brani?','Cosa mi consigli per correre?','Chi ascolto di più?'].map(t=>'<button data-ask="'+t+'">'+t+' '+I('ArrowUpRight',13)+'</button>').join('')+'</div>':'<p>Accedi e attiva la personalizzazione per usare la chat.</p>'+button('account','Apri Account'))+'</div>'+(enabled?'<form id="chat" class="chatInput row g6"><input maxlength="380" required class="field" aria-label="Messaggio" placeholder="Chiedi a OrionBeat…"><button class="pill" '+(busy?'disabled':'')+'>'+I('ArrowUp')+'</button></form>':'')
+ return '<div class="chats">'+(enabled?messages.map(m=>'<div class="msg '+m.role+'">'+esc(m.text)+'</div>').join('')+'<div class="chips col g6">'+['Perché hai scelto questi due brani?','Cosa mi consigli per correre?','Chi ascolto di più?'].map(t=>'<button data-ask="'+t+'">'+t+' '+I('ArrowUpRight',13)+'</button>').join('')+'</div>':'<p>Accedi e attiva la personalizzazione per usare la chat.</p>'+button('account','Apri Account'))+'</div>'+(enabled?'<form id="chat" class="chatInput row g6"><input maxlength="380" required class="field" aria-label="Messaggio" placeholder="Chiedi a Aura AI…"><button class="pill" '+(busy?'disabled':'')+'>'+I('ArrowUp')+'</button></form>':'')
 }
 async function ask(question){
  if(!question||busy||!account()||!prefs().ai)return
@@ -209,7 +216,7 @@ async function ask(question){
 }
 function draw(){
  if(embed)app.innerHTML=mode==='stats'?stats():beat()
- else app.innerHTML=header(mode==='chat'?'OrionBeat':session.artist?'Aura Artist':'Account')+(mode==='chat'?chat():profile())
+ else app.innerHTML=header(mode==='chat'?'Aura AI':session.artist?'Aura Artist':'Account')+(mode==='chat'?chat():profile())
  updateTime()
  if(mode==='chat')window.scrollTo(0,document.body.scrollHeight)
  if(selection)save('last:'+uid(),selection.tracks.map(t=>t.title+' di '+t.artist).join(', '))
