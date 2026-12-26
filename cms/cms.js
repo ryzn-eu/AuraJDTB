@@ -130,12 +130,12 @@ function library(channels){
  session.cards=channels.flatMap(c=>c.titles||[])
  const update=()=>{
    get('save').hidden=!session.movies.length&&!session.cards.length
-   get('count').textContent=(session.movies.length+session.cards.length)+' titoli da salvare · '+session.movies.length+' con video diretto · '+session.cards.length+' con ricerca alla riproduzione'
+   get('count').textContent=(session.movies.length+session.cards.length)+' titoli da salvare · '+session.movies.length+' con link da verificare · '+session.cards.length+' schede senza video confermato'
  }
  update()
  for(const channel of channels){
-   const {host,url,issue,titles=[]}=channel
-   const group=element('details',''),summary=element('summary',host+' · '+(issue||titles.length+(titles.length===1?' scheda':' schede')))
+   const {host,url,issue,titles=[],directCount=0}=channel
+   const group=element('details',''),summary=element('summary',host+' · '+(issue||[titles.length?titles.length+(titles.length===1?' scheda':' schede'):'',directCount?directCount+' link video':''].filter(Boolean).join(' · ')||'Nessuna scheda'))
    group.append(summary);box.append(group)
    if(url){
      const link=element('a','Apri sito ↗')
@@ -156,13 +156,17 @@ function library(channels){
        try{
          const result=await api('resolve',{page})
          if(session!==preview)return
+         if(result.episode){
+           note.textContent=result.episode+' · '+(result.issue||(result.found?result.found+' link da provare':result.blocked?'Accesso negato':'Nessun video diretto'))
+           return
+         }
          const films=(result.movies||[]).filter(m=>!/trailer|teaser/i.test(m.title+' '+m.url))
          if(!films.length){note.textContent=result.issue||'Nessun video diretto';return}
          const streams=[...new Set(films.flatMap(m=>m.streams||[m.url]))]
          if(session.movies.some(m=>m.url===streams[0])){note.textContent='Già presente';return}
          session.cards=session.cards.filter(c=>c.page!==page)
          session.movies.push({...films[0],poster:films[0].poster||poster,title,url:streams[0],streams})
-         added++;note.textContent='Aggiunto alla bozza';update()
+         added++;note.textContent='Link trovato · riproduzione da verificare';update()
          editFilms([session.movies.at(-1)],true)
        }catch(e){note.textContent=e.message;check.disabled=false}
        finally{if(check.disabled)checked++;progress.textContent=checked+' di '+titles.length+' verificate · '+added+' aggiunte'}

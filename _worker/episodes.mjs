@@ -32,7 +32,25 @@ export function episodes(html,u){
       list.set('S'+Number(s)+' E'+Number(e),{url:u.origin+path+'/'})
     }
   }
-  if(u.hostname==='eurostream.buzz'){
+  if(['www.animeworld.ac','www.animesaturn.net','guardaseriex.fun'].includes(u.hostname)){
+    const slug=u.pathname.split('/')[2]
+    for(const [tag] of html.matchAll(/<a\s[^>]{1,2048}>/gi)){
+      const href=attr(tag,'href')
+      const url=href&&web(absolute(href,u))
+      if(!url)continue
+      const page=new URL(url)
+      if(page.origin!==u.origin||page.search||page.pathname.split('/')[2]!==slug)continue
+      let season=1,number
+      if(u.hostname==='www.animeworld.ac'&&/^\/play\/[\w.-]+\/[\w-]+\/?$/.test(page.pathname))number=attr(tag,'data-episode-num')
+      if(u.hostname==='www.animesaturn.net')number=page.pathname.match(/^\/episode\/[\w-]+\/ep-(\d+)\/?$/)?.[1]
+      if(u.hostname==='guardaseriex.fun'){
+        const m=page.pathname.match(/^\/guarda\/[\w-]+\/(\d{1,3})-(\d+)\/?$/)
+        if(m){season=Number(m[1]);number=m[2]}
+      }
+      if(/^\d{1,4}$/.test(number))list.set('S'+season+' E'+Number(number),{url})
+    }
+  }
+  if(u.hostname==='eurostream.buzz'||u.hostname==='eurostreamings.digital'){
     let language=''
     for(const line of html.split(/<br\s*\/?>|\n/i)){
       const heading=line.replace(/<[^>]*>/g,' ')

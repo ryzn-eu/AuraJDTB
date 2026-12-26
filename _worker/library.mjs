@@ -106,7 +106,7 @@ export function webCards(cards){
     used.add(page.href)
     const poster=web(entry.poster)
     movies.push({kind:'film',pending:true,title,page:page.href,poster,year:'',genre:'Videoteca',
-      series:page.pathname.startsWith('/serie/')||page.pathname.startsWith('/serie-tv/')})
+      series:entry.series===true||page.pathname.startsWith('/play/')||page.pathname.startsWith('/anime/')||page.pathname.startsWith('/serie/')||page.pathname.startsWith('/serie-tv/')})
   }
   return movies
 }
@@ -150,7 +150,7 @@ export async function cover(id,db,cors){
     FROM sources s,json_each(s.movies) m WHERE s.published=1
     AND json_extract(m.value,'$.playId')=? LIMIT 1`).bind(id).first()
   const url=web(row?.image)
-  if(!/^https:\/\/(?:eurostream\.buzz\/wp-content\/uploads|image\.tmdb\.org\/t\/p|guardoseries\.autos\/wp-content\/uploads)\/[\w./-]+\.(?:png|jpe?g|webp|avif)$/i.test(url))return missing()
+  if(!/^https:\/\/(?:(?:eurostream\.buzz|eurostreamings\.digital)\/wp-content\/uploads|img\.animeworld\.ac\/locandine|img\.saturncdn\.net\/static\/images\/locandine|img\.(?:guardaseriex\.fun|casa-cinema\.fun|filmsenzalimit\.uno)\/t\/p|image\.tmdb\.org\/t\/p|guardoseries\.autos\/wp-content\/uploads)\/[\w./-]+\.(?:png|jpe?g|webp|avif)$/i.test(url))return missing()
   const res=await fetch(url,{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(6000),cf:{cacheTtlByStatus:{'200-299':86400}}})
   const type=res.headers.get('content-type')?.split(';')[0]
   if(!res.ok||!/^image\/(?:jpeg|png|webp|avif)$/i.test(type)||Number(res.headers.get('content-length'))>6000000)return missing()

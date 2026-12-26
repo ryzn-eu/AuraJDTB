@@ -79,7 +79,7 @@ function includeFilms(data){
   const poster=typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:''
   // A new source cover must supersede the bundled copy, even when the play ID stays the same.
   const cached=info.poster?.includes(row.playId)&&(!poster||poster===info.sourcePoster)?info.poster:''
-  const proxy=row.playId&&poster&&/^https:\/\/(eurostream\.buzz|image\.tmdb\.org|guardoseries\.autos)\//.test(poster)?service+'/cover?id='+row.playId+'&v='+encodeURIComponent(poster.split('/').pop().split('?')[0]):''
+  const proxy=row.playId&&poster&&/^https:\/\/(eurostream\.buzz|eurostreamings\.digital|image\.tmdb\.org|guardoseries\.autos|img\.(?:animeworld\.ac|saturncdn\.net|guardaseriex\.fun|casa-cinema\.fun|filmsenzalimit\.uno))\//.test(poster)?service+'/cover?id='+row.playId+'&v='+encodeURIComponent(poster.split('/').pop().split('?')[0]):''
   additions.set(i,{...row,genres,rating:info.rating,link:info.link,seriesID,series:!!(row.series||seriesID||row.seasons||/ · \d+x\d+$/.test(title)),
     station:tv||radio,logo:(tv||radio)&&!poster?stationLogos.get(row.title):null,
     hue:Array.from(row.title).reduce((a,c)=>a+c.charCodeAt(0)*7,0)%360,pending,id:'video:'+key,

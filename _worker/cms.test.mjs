@@ -588,3 +588,33 @@ test('Matching published episode lists expose distinct lookup IDs without exposi
  assert.deepEqual(films[0].streams,[urls[2]])
  assert.doesNotMatch(JSON.stringify(films),/uqload|vixsrc/)
 })
+test('Staff web lists keep per-host results and follow advertised catalogue pages only',async t=>{
+ const hosts=['eurostreamings.digital','eurostream.buzz','guarda-serie.ovh','guardaseriex.fun','casa-cinema.fun','filmsenzalimit.uno','www.animeworld.ac','www.animesaturn.net']
+ const roots=hosts.map(h=>'https://'+h+'/')
+ t.mock.method(globalThis,'fetch',async value=>{
+   const u=new URL(value)
+   if(u.hostname===hosts[2])return Response.redirect(u.href,301)
+   if(u.hostname===hosts[3])return new Response('',{status:403})
+   if(hosts.slice(0,2).includes(u.hostname))return new Response(u.pathname==='/'?'<a href="/abc/" title="ABC"></a><a href="/page/2/">Next</a>':'<a href="/def/" title="DEF"></a>')
+   const path=['/gratis/1-abc','/guarda/2-def','/play/abc.xy/ep1','/anime/test-id'][hosts.indexOf(u.hostname)-4]
+   return new Response('<a href="'+path+'"><img alt="ABC" src="/image.jpg"></a>')
+ })
+ const {channels}=await manage(null,'preview',{text:roots.join('\n')})
+ assert.deepEqual(channels.map(c=>c.host),hosts)
+ assert.deepEqual(channels.map(c=>c.titles?.length||0),[2,2,0,0,1,1,1,1])
+ assert.match(channels[2].issue,/circolare/)
+ assert.match(channels[3].issue,/403/)
+ assert.equal(channels[6].titles[0].page,roots[6]+'play/abc.xy')
+})
+test('Anime and series indexes bind episodes to the same title and origin',async()=>{
+ const {episodes}=await import('./episodes.mjs')
+ for(const [host,path,ep,tag] of [
+  ['www.animeworld.ac','play/demo.id','play/demo.id/ep1','data-episode-num="1"'],
+  ['www.animesaturn.net','anime/demo','episode/demo/ep-1',''],
+  ['guardaseriex.fun','serie-tv/123-demo','guarda/123-demo/1-1','']
+ ]){
+   const root='https://'+host+'/'
+   const html=['/'+ep,'/'+ep.replace('demo','other'),'https://wrong.example.org/'+ep].map(url=>'<a href="'+url+'" '+tag+'>1</a>').join('')
+   assert.deepEqual(episodes(html,new URL(root+path)),[['S1 E1',{url:root+ep}]])
+ }
+})

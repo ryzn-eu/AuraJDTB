@@ -137,7 +137,20 @@ export async function manage(db,route,data){
     return {sources:results}
   }
   const kind=['tv','radio'].includes(data.kind)?data.kind:'film'
-  if(route==='resolve')return readChannel(data.page).catch(()=>({issue:'Pagina non raggiungibile.'}))
+  if(route==='resolve'){
+    try{
+      const info=await readChannel(data.page,null,'auto')
+      if(info.issue)return info
+      const episode=info.episodes?.[0]
+      const media=episode?await readChannel(data.page,episode,'auto'):info
+      if(media.issue)return {episode,issue:media.issue}
+      const streams=(media.streams||[]).filter(videoURL)
+      // Never replace a series with its first episode or a transient provider link.
+      if(episode)return {episode,found:streams.length,blocked:media.blocked}
+      if(!streams.length)return {issue:media.blocked?'Accesso negato dalla fonte.':'Nessun video diretto trovato.'}
+      return {movies:[{url:streams[0],streams}]}
+    }catch{return {issue:'Pagina non raggiungibile.'}}
+  }
   if(route==='preview'&&kind==='film'){const result=await staffPreview(data);if(result)return result}
   if(route==='preview')return data.url?load(data.url,kind):collect(data.text,kind)
   if(route==='save'){

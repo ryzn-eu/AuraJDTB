@@ -12,7 +12,14 @@ export function channelRoot(value){
   const u=source(value)
   return u&&(guardMovie(u)?movieIndex:u.origin+'/')
 }
+const euros=new Set(['eurostream.buzz','eurostreamings.digital'])
 const paths=new Map([
+ ['eurostreamings.digital',/^\/[\w-]+\/$/],
+ ['guarda-serie.ovh',/^\/serie\/[\w-]+\/?$/],
+ ['casa-cinema.fun',/^\/gratis\/\d+-[\w-]+\/?$/],
+ ['filmsenzalimit.uno',/^\/guarda\/\d+-[\w-]+\/?$/],
+ ['www.animeworld.ac',/^\/play\/[\w.-]+\.[\w-]+(?:\/[\w-]+)?\/?$/],
+ ['www.animesaturn.net',/^\/anime\/[\w-]+\/?$/],
  ['altadefinizionex.ws',/^\/[\w-]+\/\d+-[\w-]+\.html$/],
  ['streaming-community.gift',/^\/titles\/\d+-[\w-]+$/],
  ['guardaseriex.fun',/^\/serie-tv\/\d+-[\w-]+$/],
@@ -27,6 +34,7 @@ export function source(value){
   if(u.hostname==='altadefinizionex.pw')u.hostname='altadefinizionex.ws'
   if(u.hostname==='streaming-community.promo')u.hostname='streaming-community.gift'
   if(u.hostname==='eurostream.ing'&&u.pathname==='/')u.hostname='eurostream.buzz'
+  if(['animeworld.ac','animesaturn.net'].includes(u.hostname))u.hostname='www.'+u.hostname
   const pattern=paths.get(u.hostname)
   if(pattern&&(u.pathname==='/'||pattern.test(u.pathname)||u.href===movieIndex||guardMovie(u)))return u
 }
@@ -42,6 +50,7 @@ export function inspect(html,u){
       if(!href)continue
       let page
       try{page=source(new URL(href,u).href)}catch{continue}
+      if(page?.hostname==='www.animeworld.ac')page.pathname=page.pathname.split('/').slice(0,3).join('/')
       if(!page||page.origin!==u.origin||page.pathname==='/'||titles.has(page.href))continue
       // The movie index uses single slugs, just like category and menu links.
       if(u.origin===guard){
@@ -49,14 +58,19 @@ export function inspect(html,u){
           if(!guardMovie(page)||!attribute(tag,'oldtitle')||!attribute(tag,'class')?.split(/\s+/).includes('ml-mask'))continue
         }else if(!/^\/(?:serie|film|serie-tv)\//.test(page.pathname))continue
       }
-      let title=attribute(tag,'oldtitle')||attribute(tag,'data-title')||attribute(tag,'title')
-      if(!title&&u.hostname==='eurostream.buzz')continue
+      const content=html.slice(match.index+tag.length,match.index+tag.length+2400).split(/<\/a>/i)[0]
+      const img=content.match(/<img\b[^>]+>/i)?.[0]||''
+      const anime=u.hostname==='www.animeworld.ac'||u.hostname==='www.animesaturn.net'
+      if(anime&&!img)continue
+      let title=attribute(tag,'oldtitle')||attribute(tag,'data-title')||attribute(tag,'title')||attribute(img,'alt')||content.match(/class="cal-entry__name"[^>]*>([^<]+)/i)?.[1]
+      if(!title&&(euros.has(u.hostname)||anime))continue
+      if(anime)title=title.replace(/\s+Ep(?:isodio)?\.?\s*\d+(?:\.\d+)?\s*$/i,'')
       title ||= page.pathname.split('/').filter(Boolean).pop().replace(/^\d+-|\.html$/g,'').replace(/-streaming$/,'').replaceAll('-',' ')
-      const img=html.slice(match.index+tag.length,match.index+tag.length+2400).split(/<\/a>/i)[0].match(/<img\b[^>]+>/i)?.[0]||''
+      const series=anime||/class=["']tag-serie["']/i.test(content)
       let poster=''
       const src=attribute(img,'data-original')||attribute(img,'data-src')||attribute(img,'data-lazy-src')||attribute(img,'src')
       if(src)try{poster=web(new URL(src.replaceAll('&amp;','&'),page).href)}catch{}
-      titles.set(page.href,{poster,title:plain(title,160),page:page.href})
+      titles.set(page.href,{...(series?{series:true}:{}),poster,title:plain(title,160),page:page.href})
       if(titles.size===120)break
     }
   }
@@ -136,6 +150,7 @@ export async function readChannel(value,index=undefined,variant=0,expected='',mo
   for(let i=0;i<2&&[301,302,303,307,308].includes(response.status);i++){
     const location=response.headers.get('location')
     const next=location&&source(new URL(location,page).href)
+    if(next?.href===page.href)return {issue:'Reindirizzamento circolare del sito.'}
     if(!next||next.origin!==u.origin||next.pathname==='/')break
     response=await request(next.href)
     page.href=next.href
@@ -152,7 +167,25 @@ export async function readChannel(value,index=undefined,variant=0,expected='',mo
     if(slug(plain(name))!==expected)return {}
   }
   if(index!==undefined)return discover(html,u,index,variant,mode)
-  return inspect(html,u)
+  const listing=inspect(html,u)
+  if(euros.has(u.hostname)&&u.pathname==='/'&&listing.titles?.length){
+    const cards=new Map(listing.titles.map(t=>[t.page,t]))
+    let current=html
+    for(let n=2;n<=5&&cards.size<120;n++){
+      const path='/page/'+n+'/'
+      if(!current.includes(path))break
+      try{
+        const res=await request(u.origin+path)
+        if(!res.ok)break
+        current=await bodyText(res,1500000)
+        const before=cards.size
+        for(const card of inspect(current,u).titles||[])cards.set(card.page,card)
+        if(cards.size===before)break
+      }catch{break}
+    }
+    listing.titles=[...cards.values()].slice(0,120)
+  }
+  return listing
 }
 
 export async function staffPreview(data){
@@ -169,9 +202,10 @@ export async function staffPreview(data){
     else if(!/^https:\/\/streamingcommunityz\.promo\/?$/i.test(line))other.push(line)
     else sites.push(null)
   }
-  if(!sites.length)return
+  if(!sites.length&&(!lines.every(x=>web(x,true))||lines.every(x=>/\.(?:m3u8|mp4|webm|mov|m4v|mkv|json|m3u)(?:[?#]|$)/i.test(x))))return
+  if(!sites.length&&lines.length===1&&new URL(lines[0]).pathname!=='/')return
   const urls=[...new Set(sites)]
-  if(urls.length>24)fail('Massimo 24 canali per volta.')
+  if(urls.length+other.length>24)fail('Massimo 24 canali per volta.')
   const channels=[],movies=[]
   let skipped=0
   for(let i=0;i<urls.length;i+=4){
@@ -184,15 +218,26 @@ export async function staffPreview(data){
   }
   for(const channel of channels){
     movies.push(...channel.movies||[])
+    if(channel.movies?.length)channel.directCount=channel.movies.length
     delete channel.movies
     if(channel.issue)skipped++
   }
-  if(other.length){
-    try{
-      const list=await collect(other.join('\n'))
+  for(let i=0;i<other.length;i+=4){
+    const results=await Promise.all(other.slice(i,i+4).map(async line=>{
+      const url=web(line,true)
+      const host=url?new URL(url).hostname:'Riga '+(lines.indexOf(line)+1)
+      if(!url)return {host,issue:'Indirizzo HTTPS non valido.'}
+      try{
+        const list=await collect(url)
+        return {host,list}
+      }catch{return {host,issue:'Nessun catalogo o video diretto leggibile.'}}
+    }))
+    for(const {host,list,issue} of results){
+      if(!list){channels.push({host,issue});skipped++;continue}
       movies.push(...list.movies)
       skipped+=list.skipped
-    }catch(e){channels.push({host:'Altre fonti',issue:e.message});skipped+=other.length}
+      channels.push({host,directCount:list.movies.length})
+    }
   }
   return {channels,movies,skipped}
 }
