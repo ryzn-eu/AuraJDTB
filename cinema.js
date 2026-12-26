@@ -129,16 +129,21 @@ function shelves(){
    }
    if(!list.length)return ''
    const group=collections.push({name,kind,keys:ids.map(filmKey)})-1
-   const iconName={resume:'clock',rank:'trend',rated:'star'}[kind]
+   const iconName={resume:'clock',rank:'trend',rated:'star',festive:'spark'}[kind]
    const cards=list.slice(0,max).map((i,n)=>kind==='resume'?keep(i):
     '<button class="tile poster" data-film="'+i+'" aria-label="'+escapeTV(films[i][0])+'">'+portrait(i)+
      (kind==='rank'||kind==='rated'?'<span class="rank"><sup>#</sup>'+(n+1)+'</span>':'')+'</button>').join('')
-   return '<section class="rail"><div class="head"><h2>'+(iconName?icon(iconName):'')+escapeTV(name)+'</h2><button data-collection="'+group+'">Vedi tutti '+icon('arrow')+'</button></div><div class="row '+(kind==='resume'?'':'posters')+'">'+cards+'</div></section>'
+   return '<section class="rail'+(kind==='festive'?' holiday-row':'')+'"><div class="head"><h2>'+(iconName?icon(iconName):'')+escapeTV(name)+'</h2><button data-collection="'+group+'">Vedi tutti '+icon('arrow')+'</button></div><div class="row '+(kind==='resume'?'':'posters')+'">'+cards+'</div></section>'
  }
  const resume=all.filter(i=>historyTV[filmKey(i)]).sort((a,b)=>historyTV[filmKey(b)].date-historyTV[filmKey(a)].date)
  let html=take('Continua a guardare',resume,'resume',4)
- const popular=rankedFilms().filter(free)
  const movies=all.filter(i=>!isShow(i))
+ if(window.auraSession?.festive){
+   const holiday=movies.filter(i=>/\b(?:natale|christmas|natalizi[aoei]|capodanno)\b/i.test(films[i][0]))
+     .sort((a,b)=>Number(!!additions.get(b).poster)-Number(!!additions.get(a).poster))
+   html+=take('Natale su Aura TV',holiday,'festive')
+ }
+ const popular=rankedFilms().filter(free)
  const fresh=movies.filter(i=>additions.get(i).archivePost)
  if(popular.length)html+=take('In tendenza',popular,'rank')
  html+=take('Ultimi arrivi',fresh.length?fresh.slice(0,120):all)
@@ -365,6 +370,12 @@ detail.onclose=()=>{
  else render()
  if(!restore?.isConnected&&!story.open)$('#catalog [data-film="'+id+'"]')?.focus({preventScroll:true})
 }
+window.addEventListener('aura:season-end',()=>{
+ if(view==='Raccolta'&&collectionKeys.kind==='festive'){
+   view='Home';category='';query.value='';maxItems=24
+ }
+ if(view==='Home')render()
+})
 query.oninput=()=>{maxItems=24;render()}
 function showControl(){
  hide($('#help'));show(control)

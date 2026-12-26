@@ -1,0 +1,79 @@
+/* A removable Home layer. Dialogs and playback keep their standard styling. */
+.winter-home #top{
+  background:linear-gradient(180deg,#10091be8 0%,#180b1e87 53%,transparent);
+  padding-top:calc(.48vw + env(safe-area-inset-top));
+}
+.winter-home #top.scrolled{background:linear-gradient(115deg,#220d1afb,#141121fa 62%,#211420fa)}
+.winter-home #top nav .active:after{background:linear-gradient(90deg,#ff5075,#ffd395);box-shadow:0 2px 14px #ffa75865}
+.winter-home #hero .over,.winter-home #hero .over svg{color:#ffdc9e}
+.winter-home #hero .hero:after{
+  background:radial-gradient(ellipse at 2% 55%,#7d163835,transparent 48%),linear-gradient(0deg,#090b11,transparent 18%);
+}
+.winter-home #hero .btn.hot{background:linear-gradient(118deg,#c50c3b,#f73957 68%,#ff6657);box-shadow:0 5px 25px #e821414a,inset 0 1px #ffcd998c}
+.winter-home .holiday-row h2{color:#ffe0ac}
+.winter-home .holiday-row h2 svg{color:#ffc270;filter:drop-shadow(0 1px 5px #ffab348c)}
+.winter-home .holiday-row .poster{box-shadow:0 0 0 1px #ffdaad52,0 6px 26px #5d13242e}
+.winter-home .holiday-row .poster:hover,.winter-home .holiday-row .poster:focus-visible{outline-color:#ffdaa4}
+.winter-home .holiday-row .head:after{content:'';flex:1;background:linear-gradient(90deg,#ffc88659,#ff876122,transparent);height:1px;margin:0 1.15em}
+.winter-home .holiday-row .head button{order:1}
+#winterTrim,#winterSnow{pointer-events:none;position:absolute;inset:0;user-select:none;overflow:hidden}
+#winterTrim{height:8.6vw;z-index:-1}
+#winterTrim svg{width:100%;height:1.88vw;min-height:17px;display:block;overflow:visible}
+#winterTrim circle{fill:#fff6c1;filter:drop-shadow(0 0 3px #ffc75b) drop-shadow(0 0 6px #f88422)}
+#winterTrim circle:nth-child(3n){fill:#ffb492}
+#winterTrim circle:nth-child(5n){fill:#ffe6ff}
+#winterTrim:before,#winterTrim:after{
+  content:'';position:absolute;top:-.7vw;left:-.57vw;width:15vw;aspect-ratio:2;
+  background:url(assets/feste/abete.webp) left top/contain no-repeat;filter:drop-shadow(0 .12em .22em #10082199)
+}
+#winterTrim:after{left:auto;right:-.57vw;transform:scaleX(-1)}
+.scrolled #winterTrim{height:100%}
+#winterMusic{color:#ffe0ae;background:#251822bf;border:1px solid #ffc77478;box-shadow:inset 0 1px #fff1;gap:.45em;padding:.57em .96em;font-size:.88em;line-height:1;border-radius:4em;min-height:2.55em;font-weight:550}
+#winterMusic:hover{background:#713244}
+#winterMusic[aria-pressed=true] .mute,#winterMusic[aria-pressed=false] .waves{display:none}
+#winterMusic[aria-pressed=false]{background:#160f19a1;color:#ffe9cf}
+#winterSnow{height:41.5vw;z-index:2;mask-image:linear-gradient(180deg,#000 0%,#0007 32%,#0006 75%,transparent 100%)}
+#winterSnow div{height:200%;width:100%;background-size:100% 50%;position:absolute;inset:0;animation:winter-drift 29s linear infinite;opacity:.76}
+#winterSnow div:nth-child(2){animation-duration:19s;opacity:.66}
+#winterSnow div:nth-child(3){animation-duration:15s;opacity:.58}
+@keyframes winter-drift{
+  from{transform:translateY(-50%)}
+  50%{transform:translate(1.2%,-25%)}
+  to{transform:translateY(0)}
+}
+@media(min-width:901px){
+  .winter-home #top{gap:3.4vw;padding-inline:5.45vw}
+  .winter-home #top .tools{gap:1.32em}
+}
+@media(max-width:900px){
+  #winterSnow{height:max(450px,55vw)}
+  #winterTrim{height:80px}
+  #winterTrim:before,#winterTrim:after{width:120px;top:-10px}
+  #winterMusic{width:2.55em;padding:0;flex:none}
+  #winterMusic span{display:none}
+  .winter-home #top{padding-top:calc(6px + env(safe-area-inset-top))}
+}
+@media(min-width:691px) and (max-width:900px){
+  .winter-home #top{gap:1.08em;padding-inline:3.6vw}
+  .winter-home #top nav{gap:1em;font-size:clamp(11px,1.52vw,13px)}
+  .winter-home #top .tools{gap:.65em}
+  #winterTrim:before,#winterTrim:after{width:11vw;top:-9px;left:-.42vw}
+  #winterTrim:after{left:auto;right:-.42vw}
+}
+@media(max-width:690px){
+  #winterSnow{height:max(123vw,495px)}
+  #winterSnow div{width:165%}
+  #winterTrim:before,#winterTrim:after{width:94px;top:-8px;left:-4px}
+  #winterTrim:after{left:auto;right:-4px}
+  #winterTrim svg{width:180%;height:14px}
+  .winter-home #top{height:calc(68px + env(safe-area-inset-top));padding-inline:6.7vw}
+  .winter-home #top .tools{gap:clamp(10px,3vw,16px)}
+  #winterMusic{height:36px;width:36px}
+  .winter-home .holiday-row .head:after{margin:0 .6em}
+}
+@media(max-width:370px){
+  .winter-home #top .tools{gap:9px}
+  .winter-home #top .navlogo{font-size:1.3em}
+  .winter-home .holiday-row h2{font-size:1.02em}
+}
+@media(prefers-reduced-motion:reduce){#winterSnow div{animation:none}}

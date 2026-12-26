@@ -26,10 +26,37 @@ function price(paid){
  el('offerNote').textContent=paid?'Un solo abbonamento a 3,99 € al mese.':'Dal 10 gennaio, un solo abbonamento a 3,99 € al mese.'
  document.querySelector('.googleArea').hidden=paid
 }
-price(Date.now()>=Date.parse('2027-01-10T00:00:00+01:00'))
+const paidAt=Date.parse('2027-01-10T00:00:00+01:00')
+let offerTimer,seasonTimer,seasonActive=false,removeSeason
+function updateOffer(){
+ if(!el('welcome'))return
+ const left=paidAt-Date.now()
+ price(left<=0)
+ if(left>0)offerTimer=setTimeout(updateOffer,Math.min(left,3600000))
+}
+updateOffer()
+function endSeason(){
+ clearTimeout(seasonTimer)
+ seasonActive=false
+ if(!window.auraSession?.festive)return
+ window.auraSession.festive=false
+ removeSeason?.()
+ removeSeason=null
+ window.dispatchEvent(new Event('aura:season-end'))
+}
+// The same server clock and entitlement that control free access control the theme.
+function season(data){
+ const left=data.free===true?Math.min(data.until,paidAt)-data.now:0
+ if(!(left>0))return endSeason()
+ if(opened&&!seasonActive)return
+ seasonActive=true
+ clearTimeout(seasonTimer)
+ seasonTimer=setTimeout(endSeason,Math.min(left,2147483647))
+}
 function lock(){
  if(locked)return
  locked=true
+ endSeason()
  document.documentElement.style.visibility='hidden'
  document.querySelectorAll('video,audio').forEach(v=>v.pause())
  document.querySelectorAll('iframe').forEach(f=>f.remove())
@@ -57,7 +84,8 @@ async function boot(){
  styles.href='cinema.css?v=43'
  await new Promise((ok,fail)=>{styles.onload=ok;styles.onerror=fail;document.head.append(styles)})
  if(locked||!selected.currentUser)return
- window.auraSession={api,logout,auth:selected,user}
+ clearTimeout(offerTimer)
+ window.auraSession={api,logout,auth:selected,user,festive:seasonActive}
  const app=el('cinemaApp')
  document.body.append(app.content)
  app.remove()
@@ -65,8 +93,13 @@ async function boot(){
  for(const path of ['posters','library','sheets','cinema','live','navigation','remote']){
    if(locked)return
    const script=document.createElement('script')
-   script.src=path+'.js?v=43'
+   script.src=path+'.js?v=44'
    await new Promise((ok,fail)=>{script.onload=ok;script.onerror=fail;document.body.append(script)})
+   if(path==='cinema'&&seasonActive){
+     import('./feste.mjs?v=44').then(({decorate})=>{
+       if(seasonActive&&!locked)removeSeason=decorate()
+     }).catch(()=>console.warn('Tema natalizio non disponibile.'))
+   }
  }
 }
 async function check(code){
@@ -81,6 +114,7 @@ async function check(code){
    if(locked)return
    if(res.status===401){await logout();return}
    if(res.status===403&&!opened){
+     clearTimeout(offerTimer)
      price(true)
      login.hidden=true
      const issuer=data.reason==='issuer'
@@ -93,6 +127,7 @@ async function check(code){
      return
    }
    if(!res.ok||!data.allowed||!Number.isFinite(data.until-data.now)||data.until<=data.now)throw Error('access')
+   season(data)
    const delay=Math.min(300000,data.until-data.now)
    timer=setTimeout(()=>check(),delay)
    if(opened)return
