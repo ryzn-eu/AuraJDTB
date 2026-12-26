@@ -162,7 +162,7 @@ function shelves(){
    .sort((a,b)=>additions.get(a).providerSource.position-additions.get(b).providerSource.position)
  const fresh=movies.filter(i=>readyFilm(i)&&additions.get(i).archivePost)
  if(popular.length)html+=take('In tendenza',popular,'rank',20)
- html+=take('Gratis su Rakuten TV',arrivals,'rakuten')
+ html+=take('Inclusi con Aura+',arrivals,'rakuten')
  html+=holidayRow
  html+=take('Ultimi arrivi',fresh.length?fresh.slice(0,120):all)
  html+=take('Serie TV',all.filter(isShow))
