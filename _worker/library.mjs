@@ -1,5 +1,5 @@
 import {web} from './catalog.mjs'
-import {source,readChannel,alternateSeries} from './sites.mjs'
+import {source,readChannel,alternateSeries,euroSeries} from './sites.mjs'
 import {combine,plain} from './metadata.mjs'
 import {resolveAll} from './episodes.mjs'
 import {browserPlayer,videoURL} from '../players.mjs'
@@ -23,6 +23,8 @@ export async function refreshDetails(db,rows){
       if(film.pending&&film.page&&(film.metaVersion!==2||!film.checkAfter||film.checkAfter<now))queue.push([row,film])
     }
   }
+  // Oldest first also lets new titles run before a repeatedly failing source.
+  queue.sort(([,a],[,b])=>(a.checkAfter||0)-(b.checkAfter||0))
   const touched=new Set()
   await Promise.all(queue.slice(0,5).map(async ([row,film])=>{
     const [main,other]=await Promise.all([
@@ -62,7 +64,9 @@ export async function media(db,params,reply){
      label!==null&&!/^S\d{1,3} E\d{1,4}$/.test(label)||label!==null&&index!==null)return reply({},400)
   const row=await db.prepare(`SELECT m.value AS movie,
     EXISTS (SELECT 1 FROM sources c,json_each(c.movies) n WHERE c.published=1
-      AND json_extract(n.value,'$.page') LIKE 'https://guardoseries.autos/serie/%') AS alternate
+      AND json_extract(n.value,'$.page') LIKE 'https://guardoseries.autos/serie/%') AS alternate,
+    EXISTS (SELECT 1 FROM sources c,json_each(c.movies) n WHERE c.published=1
+      AND json_extract(n.value,'$.page') LIKE 'https://eurostream.buzz/%') AS euro
     FROM sources s,json_each(s.movies) m WHERE s.published=1 AND json_extract(m.value,'$.kind')='film'
     AND json_extract(m.value,'$.playId')=? LIMIT 1`).bind(id).first()
   if(!row)return reply({},404)
@@ -74,20 +78,23 @@ export async function media(db,params,reply){
   }
   const title=plain(film.title)
   const mode=info?'info':''
-  const other=key=>safe(alternateSeries(title,key,mode))
-  const useOther=exact(film,row.alternate)&&variant!=='1'
+  const reverse=row.euro&&film.page.startsWith(guard)&&!info
+  const other=key=>safe(reverse?euroSeries(title,key,variant==='auto'?variant:Number(variant),film.year):alternateSeries(title,key,mode))
+  const useOther=reverse||exact(film,row.alternate)&&variant!=='1'
   const selector=label??(index===null?null:Number(index))
   const [result,parallel]=await Promise.all([
     safe(readChannel(film.page,selector,variant==='auto'?variant:Number(variant),'',mode)),
     useOther&&index===null?other(selector):null
   ])
   const second=parallel||(useOther&&result.episode&&result.languages?.[Number(variant)]!=='SUB ITA'?await other(result.episode):{})
-  const labels=result.episodes?.length?result.episodes:second.episodes
+  const labels=result.episodes||second.episodes?
+    [...new Set([...(result.episodes||[]),...(second.episodes||[])])].sort((a,b)=>a.localeCompare(b,'it',{numeric:true})):undefined
   return reply({
+    matchStatus:useOther?(second.matchStatus||((second.episode||second.episodes)?'matched':second.issue||second.unavailable?'unavailable':'no-match')):undefined,
     episodes:labels,titles:{...second.titles,...result.titles},info:joined(result.info||{},second.info||{}),
     embeds:orderedEmbeds([...(result.embeds||[]),...(second.embeds||[])]),
     streams:[...new Set([...(result.streams||[]),...(second.streams||[])])].filter(videoURL).slice(0,12),
-    languages:result.languages||[],blocked:!!(result.blocked||second.blocked),missing:!!(result.missing||second.missing),
+    languages:result.languages?.length?result.languages:second.languages||[],blocked:!!(result.blocked||second.blocked),missing:!!(result.missing||second.missing),
     maintenance:!!(result.maintenance||second.maintenance),
     unavailable:!!(result.issue||result.unavailable||second.unavailable)
   })
@@ -105,21 +112,35 @@ export function webCards(cards){
   return movies
 }
 export async function renewWeb(roots,old){
-  const updates=await Promise.all(roots.map(async url=>{
+  const updates=await Promise.allSettled(roots.map(async url=>{
     const result=await readChannel(url)
     if(!result.titles?.length)throw Error('Canale non disponibile.')
     return webCards(result.titles)
   }))
-  const fresh=new Map(updates.flat().map(m=>[m.page,m]))
+  const fresh=new Map(updates.flatMap(r=>r.status==='fulfilled'?r.value:[]).map(m=>[m.page,m]))
+  if(!fresh.size)throw Error('Canali non disponibili.')
+  const failed=updates.filter(r=>r.status==='rejected').length
   const prior=new Map(old.filter(m=>m.page).map(m=>[m.page,m]))
-  const added=[...fresh.values()].filter(m=>!prior.has(m.page))
+  const key=m=>new URL(m.page).origin+'|'+plain(m.title).normalize('NFKC').toLowerCase().replace(/’/g,"'")
+  const byName=new Map()
+  for(const entry of prior.values()){
+    const k=key(entry)
+    byName.set(k,byName.has(k)?null:entry)
+  }
+  const moved=new Map(),added=[]
+  for(const entry of fresh.values()){
+    if(prior.has(entry.page))continue
+    const saved=byName.get(key(entry))
+    if(saved&&!fresh.has(saved.page)&&!moved.has(saved.page))moved.set(saved.page,entry)
+    else added.push(entry)
+  }
   // Retain older seasons and other published entries when a title leaves the front page.
   const movies=[...added,...old.map(m=>{
-    const next=fresh.get(m.page)
-    return next?{...m,poster:next.poster||m.poster,title:next.title,checkAfter:0}:m
+    const next=fresh.get(m.page)||moved.get(m.page)
+    return next?{...m,page:next.page,poster:next.poster||m.poster,title:next.title,checkAfter:next.page===m.page?m.checkAfter:0}:m
   })]
   if(movies.length>1000||new TextEncoder().encode(JSON.stringify(movies)).length>1700000)throw Error('Raccolta troppo grande.')
-  return {movies,skipped:0}
+  return {movies,skipped:0,issue:failed?'Canali non aggiornati · '+failed+'. Conservati i titoli precedenti.':''}
 }
 
 // No arbitrary URL proxy. Only use the artwork stored on a published source.

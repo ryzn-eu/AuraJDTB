@@ -1,4 +1,4 @@
-import {plain} from './metadata.mjs'
+import {metadata,plain} from './metadata.mjs'
 import {discover} from './episodes.mjs'
 import {collect,fail,bodyText,publicPage,web} from './catalog.mjs'
 
@@ -59,7 +59,29 @@ export async function alternateSeries(title,episode,mode=''){
   if(!key||key.length>120||episode!==null&&!/^S\d+ E\d+$/.test(episode))return {}
   return readChannel('https://guardoseries.autos/serie/'+key+'/',episode,0,key,mode)
 }
-export async function readChannel(value,index=undefined,variant=0,expected='',mode=''){
+// Eurostream URLs may omit whole words. Use the channel's own search result
+// plus an exact heading match, not a slug constructed from the title.
+export async function euroSeries(title,episode,variant,year){
+  const key=slug(title)
+  if(!key||key.length>120||episode!==null&&!/^S\d+ E\d+$/.test(episode))return {}
+  const root=new URL('https://eurostream.buzz/')
+  const search=new URL(root)
+  search.searchParams.set('s',title)
+  const response=await fetch(search.href,{redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',
+    signal:AbortSignal.timeout(4500),cf:{cacheTtlByStatus:{'200-299':3600}}}).catch(()=>null)
+  let hits=[]
+  if(response?.ok)hits=inspect(await bodyText(response,1500000),root).titles||[]
+  else await response?.body?.cancel()
+  const matches=hits.filter(m=>slug(m.title)===key)
+  if(matches.length>1)return {matchStatus:'ambiguous'}
+  if(matches.length===1)return readChannel(matches[0].page,episode,variant,key,'',year)
+  // Older permalinks omit articles and prepositions. A heading and year check
+  // is mandatory before an episode from any such candidate can be considered.
+  const path=key.split('-').filter(w=>!['the','an','a','about','of','in','on','to','and','for'].includes(w)).join('-')
+  if(!path)return {}
+  return readChannel(new URL('/'+path+'/',root).href,episode,variant,key,'',year)
+}
+export async function readChannel(value,index=undefined,variant=0,expected='',mode='',year=''){
   const u=source(value)
   if(!u)return {issue:'Indirizzo non supportato.'}
   const page=u.hostname==='guardoseries.autos'&&u.pathname==='/'?new URL('/serie/',u):u
@@ -75,7 +97,12 @@ export async function readChannel(value,index=undefined,variant=0,expected='',mo
   if(!response.ok)return {issue:'Canale non disponibile (HTTP '+response.status+').'}
   const html=await bodyText(response,1500000)
   if(expected){
-    const name=html.match(/<title[^>]*>\s*([^|<]+)/i)?.[1]||''
+    const name=u.hostname==='eurostream.buzz'?html.match(/<h1\b[^>]*class=["']entry-title["'][^>]*>([\s\S]{1,2048}?)<\/h1>/i)?.[1]:
+      html.match(/<title[^>]*>\s*([^|<]+)/i)?.[1]
+    if(year){
+      const found=metadata(html,u).year
+      if(found&&String(year)!==found)return {}
+    }
     if(slug(plain(name))!==expected)return {}
   }
   if(index!==undefined)return discover(html,u,index,variant,mode)

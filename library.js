@@ -93,11 +93,15 @@ function includeFilms(data){
    const match=films[i][0].match(/^(.+?)\s*·\s*(\d+)x(\d+)$/i)
    if(!match||films[i][3]!=='Film')continue
    const key=fold(match[1])
-   if(!titles.has(key)){titles.set(key,i);films[i][0]=match[1]}
+   if(!titles.has(key)){titles.set(key,i);films[i][0]=match[1];additions.get(i).grouped=true}
    const parent=titles.get(key),target=additions.get(parent)
    const episode='S'+Number(match[2])+' E'+Number(match[3])
    target.series=true
    target.imported??=new Map()
+   if(additions.get(i).pending){
+     target.importedIDs??=new Map()
+     target.importedIDs.set(episode,additions.get(i).playId)
+   }
    target.imported.set(episode,[...new Set([...(target.imported.get(episode)||[]),...files[i]])])
    if(parent!==i)additions.get(i).child=true
  }
@@ -213,10 +217,23 @@ async function startVideo(i,position=0){
    }else issue()
  }
 }
+// A promo returned instead of a full episode is never played or added to history.
+function validDuration(i,seconds){
+ const item=additions.get(i)
+ if(!item?.episode||!item.pending&&!item.importedIDs?.has(item.episode))return true
+ const minutes=Number(item.art?.episodes?.[item.episode]?.runtime)
+ return Number.isFinite(seconds)&&seconds>(minutes>0?minutes*30:60)
+}
+function useHls(video){
+ // Chromium also advertises native HLS. Prefer the standard MSE path when available.
+ return !!window.MediaSource?.isTypeSupported('video/mp4; codecs="avc1.42E01E"')||
+   !video.canPlayType('application/vnd.apple.mpegurl')
+}
 // Probe native players concurrently. Only a decodable video can win. No page is navigated.
 async function firstVideo(i,urls){
  const run=generation
  const candidates=Array.from(new Set(urls))
+ let short=false
  function probe(url){
    return new Promise((resolve,reject)=>{
      const video=document.createElement('video')
@@ -238,16 +255,21 @@ async function firstVideo(i,urls){
      attempts.add(cancel)
      video.onerror=cancel
      video.oncanplay=()=>{
+       if(!validDuration(i,video.duration)){short=true;return cancel()}
        if(!video.videoWidth||!video.videoHeight||done||generation!==run)return cancel()
        clearTimeout(timer)
        video.oncanplay=video.onerror=null
        done=true
        resolve({video,hls,cancel,url})
      }
-     if(/\.m3u8(?:[?#]|$)/i.test(url)&&!video.canPlayType('application/vnd.apple.mpegurl')){
+     if(/\.m3u8(?:[?#]|$)/i.test(url)&&useHls(video)){
        getHls().then(Hls=>{
          if(done)return
-         if(!Hls?.isSupported())return cancel()
+         if(!Hls?.isSupported()){
+           if(video.canPlayType('application/vnd.apple.mpegurl'))video.src=url
+           else cancel()
+           return
+         }
          hls=new Hls({maxBufferLength:8,maxMaxBufferLength:30,backBufferLength:30})
          hls.on(Hls.Events.ERROR,(_,error)=>{if(!done&&error.fatal)cancel()})
          hls.attachMedia(video)
@@ -276,7 +298,12 @@ async function firstVideo(i,urls){
    const retry=()=>{
      if(generation!==run)return
      const other=urls.filter(x=>x!==winner.url)
-     if(other.length){files[i]=other;startVideo(i)}
+     if(other.length){
+       files[i]=other
+       stopVideo()
+       v.pause()
+       firstVideo(i,other)
+     }
      else playbackError('Il video non è più disponibile.')
    }
    v.onerror=retry
@@ -289,7 +316,7 @@ async function firstVideo(i,urls){
    }
    return
  }
- if(run===generation)playbackError('Nessuna fonte ha fornito un video riproducibile.')
+ if(run===generation)playbackError(short?'La fonte ha restituito una clip troppo breve per questo episodio.':'Nessuna fonte ha fornito un video riproducibile.')
 }
 document.addEventListener('error',e=>{
  const image=e.target

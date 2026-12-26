@@ -97,7 +97,7 @@ function heroHTML(i,sheet=false,episode=''){
 let sheetState,episodeObserver
 function titleData(i){
  const m=additions.get(i)
- if(!m.pending)return Promise.resolve({streams:m.originalLinks||files[i]})
+ if(!m.pending||m.grouped)return Promise.resolve({streams:m.originalLinks||files[i]})
  if(!m.request||Date.now()-m.requested>120000){
    m.requested=Date.now()
    m.request=requestJSON(sourceURL(i),26000).catch(e=>{m.request=null;throw e})
@@ -245,7 +245,20 @@ function paintStory(){
  story.scrollTop=top
  if(tab==='Episodi')hydrateEpisodes(i)
 }
-async function movieLinks(i,requested){
+// Retry one interrupted lookup. Never loop on a refusal, a missing file or a preview.
+async function playRequest(url,signal){
+ let result
+ for(let n=0;n<2;n++){
+   if(signal?.aborted)break
+   const start=Date.now()
+   result=await requestJSON(url,28000,signal,'POST').catch(()=>({unavailable:true}))
+   if(result.streams?.length||result.playbackStatus||result.blocked||result.missing||result.maintenance||
+      !result.unavailable||n||signal?.aborted||Date.now()-start>12000)break
+   await new Promise(resolve=>setTimeout(resolve,750))
+ }
+ return result||{unavailable:true}
+}
+async function movieLinks(i,requested,signal){
  const item=additions.get(i)
  let key=requested||seasonEpisode(i)
  let data={}
@@ -256,9 +269,12 @@ async function movieLinks(i,requested){
  }
  const direct=key?(item.imported?.get(key)||[]):(item.originalLinks||files[i])
  const request=key||(!data.streams?.length&&data.embeds?.length)
- const result=item.pending&&request?await requestJSON(sourceURL(i)+'&player=32&variant=auto'+(key?'&key='+encodeURIComponent(key):''),30000,undefined,'POST').catch(()=>({unavailable:true})):data
- const {videoURL,sameTabVideo}=await import('./players.mjs?v=studio32')
- const alternate=sameTabVideo([...direct,...result.embeds||[]],key)
- const urls=[...new Set([...direct,...result.streams||[]].map(videoURL).filter(Boolean))]
- return {urls,key,result,alternate}
+ const importedID=item.importedIDs?.get(key)
+ const page=item.pending&&request&&!item.grouped?sourceURL(i)+'&player=33&variant=auto'+(key?'&key='+encodeURIComponent(key):''):''
+ const imported=importedID?service+'/media?id='+encodeURIComponent(importedID)+'&player=33':''
+ const [result,extra]=await Promise.all([page?playRequest(page,signal):key?{}:data,imported?playRequest(imported,signal):{}])
+ if(!page&&imported)Object.assign(result,extra)
+ const {videoURL}=await import('./players.mjs?v=studio33')
+ const urls=[...new Set([...direct,...(result.streams||[]),...(extra.streams||[])].map(videoURL).filter(Boolean))]
+ return {urls,key,result}
 }

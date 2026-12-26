@@ -207,7 +207,7 @@ function hide(dialog){
  if(dialog.close)dialog.close()
  else {dialog.removeAttribute('open');dialog.open=false;dialog.dispatchEvent(new Event('close'))}
 }
-let playbackTicket=0
+let playbackTicket=0,playbackController
 function playbackError(message){
  revealControls()
  stopVideo()
@@ -226,13 +226,7 @@ function playbackError(message){
    openFilm(id,additions.get(id)?.episode)
  }
  $('#status').append(b)
- if(alternateVideo){
-   const other=document.createElement('button')
-   other.textContent='Riproduci con VixSrc'
-   other.className='btn'
-   other.onclick=openAlternate
-   $('#status').append(other)
- }
+
 }
 function restoreTime(i){
  const progress=historyTV[filmKey(i)]
@@ -243,16 +237,7 @@ function restoreTime(i){
  else v.onloadedmetadata=seek
 }
 const stage=$('#movieStage')
-let idleBar,alternateVideo=''
-function openAlternate(){
- if(!detail.open||!alternateVideo)return
- const url=alternateVideo
- $('#status').textContent='Apertura del video su VixSrc…'
- alternateVideo=''
- stopVideo()
- v.pause()
- location.assign(url)
-}
+let idleBar
 function revealControls(){
  clearTimeout(idleBar)
  stage.classList.remove('quiet')
@@ -279,7 +264,8 @@ window.addEventListener('pageshow',e=>{
 async function openFilm(i,key){
  const item=additions.get(i)
  if(!item)return
- alternateVideo=''
+ playbackController?.abort()
+ playbackController=new AbortController()
  const ticket=++playbackTicket
  stopVideo()
  playing=i
@@ -299,15 +285,14 @@ async function openFilm(i,key){
  if(item.station)return startVideo(i)
  enterCinema()
  try{
-   const {urls,key:actual,result,alternate}=await movieLinks(i,episode)
+   const {urls,key:actual,result}=await movieLinks(i,episode,playbackController.signal)
    if(ticket!==playbackTicket||!detail.open)return
    item.episode=actual||undefined
    $('#filmName').textContent=[title,actual].filter(Boolean).join(' · ')
-   alternateVideo=alternate
-   if(!urls.length&&alternateVideo)return openAlternate()
    if(!urls.length){
       const reason=result.maintenance?'La fonte è in manutenzione. Riprova più tardi.':
-       result.embeds?.length?'Questa fonte non fornisce un flusso video diretto.':
+       result.playbackStatus==='preview'?'La fonte ha restituito solo una clip. Episodio completo non disponibile.':
+       result.playbackStatus==='no-playlist'?'La fonte non ha restituito il video dell’episodio.':
        result.blocked&&result.missing?'Accesso negato da una fonte. Episodio assente su un’altra.':
        result.missing?'Episodio assente alla fonte.':result.blocked?'Una fonte ha negato l’accesso. Nessun altro video disponibile.':
        result.unavailable?'Le fonti non sono raggiungibili.':'Nessun flusso video disponibile per questo titolo.'
@@ -315,7 +300,7 @@ async function openFilm(i,key){
    }
    item.originalLinks??=files[i]
    files[i]=urls
-   if(urls.length>1)return await firstVideo(i,urls)
+   if(urls.length>1||item.episode&&(item.pending||item.importedIDs?.has(actual)))return await firstVideo(i,urls)
    v.onloadedmetadata=()=>restoreTime(i)
    startVideo(i)
  }catch{if(ticket===playbackTicket&&detail.open)playbackError('Impossibile caricare il video.')}
@@ -327,17 +312,17 @@ function bindVideo(){
  video.addEventListener('playing',()=>{
    if(video===v)revealControls()
    const id=additions.get(playing)?.playId
-   if(video!==v||!id||played.has(id)||isTV(playing)||isRadio(playing)||!video.videoWidth)return
+   if(video!==v||!id||!validDuration(playing,video.duration)||played.has(id)||isTV(playing)||isRadio(playing)||!video.videoWidth)return
    played.add(id)
    fetch(service+'/play?id='+encodeURIComponent(id),{method:'POST',credentials:'omit',keepalive:true}).catch(()=>played.delete(id))
  })
  video.ontimeupdate=()=>{
-   if(video!==v||playing<0||v.hidden||isTV(playing)||isRadio(playing)||v.currentTime<=3||!v.duration||!Number.isFinite(v.duration)||v.ended)return
+   if(video!==v||playing<0||v.hidden||!validDuration(playing,v.duration)||isTV(playing)||isRadio(playing)||v.currentTime<=3||!v.duration||!Number.isFinite(v.duration)||v.ended)return
    historyTV[filmKey(playing)]={episode:additions.get(playing)?.episode,t:v.currentTime,p:v.currentTime/v.duration,date:Date.now()}
    write('history',historyTV)
  }
  video.onended=()=>{
-   if(video!==v||playing<0)return
+   if(video!==v||playing<0||!validDuration(playing,video.duration))return
    delete historyTV[filmKey(playing)]
    write('history',historyTV)
  }
@@ -355,8 +340,8 @@ detail.onclose=()=>{
  stage.classList.remove('quiet')
  detail.classList.remove('movie')
  if(document.fullscreenElement===stage)document.exitFullscreen().catch(()=>{})
- alternateVideo=''
  playbackTicket++
+ playbackController?.abort()
  const id=playing
  playing=-1
  stopVideo()

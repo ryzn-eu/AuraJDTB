@@ -34,8 +34,12 @@ const second='https://mload.cam/?v=ValidId12'
   await p.waitForFunction(()=>!document.fullscreenElement&&!document.querySelector('#detail').open)
   embeds=[alternative]
   await p.locator('#spot [data-start]').first().tap()
-  await p.waitForURL(alternative)
+  await p.locator('#status button').waitFor()
+  assert.equal(new URL(p.url()).origin,origin)
+  assert.equal(await p.locator('#detail iframe').count(),0)
+  assert.equal(await p.evaluate(()=>validDuration(0,30)),false)
+  assert.equal(await p.evaluate(()=>Object.keys(historyTV).length),0)
   assert.equal(ctx.pages().length,1)
-  console.log('Fullscreen, maintenance, same-tab video and close OK')
+  console.log('Fullscreen, maintenance, short-clip rejection and close OK')
  }finally{await b.close()}
 })().catch(err=>{console.error(err);process.exitCode=1})

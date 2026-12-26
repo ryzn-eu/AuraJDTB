@@ -2,7 +2,7 @@ import {staffPreview,readChannel,source} from './sites.mjs'
 import {cover,media,webCards,renewWeb,refreshDetails} from './library.mjs'
 import {playback} from './playback.mjs'
 import {plain} from './metadata.mjs'
-import {embedURL,videoURL} from '../players.mjs'
+import {browserPlayer,videoURL} from '../players.mjs'
 import {lookup} from './posters.mjs'
 import {guide} from './guide.mjs'
 import {stations} from './stations.mjs'
@@ -30,9 +30,15 @@ export async function allowed(header,key=keys){
 
 function assignIds(movies,previous=[]){
   const prior=new Map(previous.map(m=>[m.page||m.url,m]))
+  const identity=m=>plain(m.title).toLowerCase()+'|'+(m.year||'')
+  const unique=new Map()
+  for(const old of previous)if(old.kind==='film'&&!old.page){
+    const key=identity(old)
+    unique.set(key,unique.has(key)?null:old)
+  }
   for(const film of movies)if(film.kind==='film'){
-    const old=prior.get(film.page||film.url)
-    film.playId=old?.playId||crypto.randomUUID()
+    const old=prior.get(film.page||film.url)||(!film.page&&unique.get(identity(film)))
+    film.playId=old?.playId||film.playId||crypto.randomUUID()
     for(const key of ['poster','description','duration','cast','director','year'])if(!film[key]&&old?.[key])film[key]=old[key]
   }
 }
@@ -55,16 +61,28 @@ async function sync(db,row){
     const prior=await db.prepare('SELECT movies FROM sources WHERE id=?').bind(row.id).first()
     const old=JSON.parse(prior.movies)
     const roots=row.url.startsWith('sites:')?row.url.slice(6).split(','):null
-    const {movies,skipped}=roots?await renewWeb(roots,old):await load(row.url,row.kind)
+    const {movies,skipped,issue}=roots?await renewWeb(roots,old):await load(row.url,row.kind)
     assignIds(movies,old)
     await db.prepare('UPDATE sources SET movies=?,updated=?,checked=?,issue=? WHERE id=? AND updated=?')
-      .bind(JSON.stringify(movies),time,time,skipped?skipped+' voci escluse':'',row.id,row.updated).run()
+      .bind(JSON.stringify(movies),time,time,issue||(skipped?skipped+' voci escluse':''),row.id,row.updated).run()
     return movies.length
   }catch(error){
     await db.prepare('UPDATE sources SET checked=?,issue=? WHERE id=? AND updated=?')
       .bind(time,'Ultimo aggiornamento non riuscito. Conservato il catalogo precedente.',row.id,row.updated).run()
     throw error
   }
+}
+// The scheduled handler and the first visit both use the same atomic claim.
+async function runDue(db){
+  const now=Date.now()
+  const due=await db.prepare("UPDATE sources SET checked=? WHERE id=(SELECT id FROM sources WHERE published=1 AND auto=1 AND checked<? ORDER BY checked LIMIT 1) RETURNING id,url,updated,json_extract(movies,'$[0].kind') AS kind")
+    .bind(now,now-21600000).first()
+  if(due)await sync(db,due)
+}
+export async function maintain(db){
+  await runDue(db).catch(()=>console.warn({event:'sync_failed'}))
+  const {results}=await db.prepare('SELECT id,movies FROM sources WHERE published=1 ORDER BY updated ASC').all()
+  await refreshDetails(db,results)
 }
 async function catalog(db,ctx){
   const {results}=await db.prepare('SELECT id,movies FROM sources WHERE published=1 ORDER BY updated DESC').all()
@@ -78,7 +96,7 @@ async function catalog(db,ctx){
       delete movie.metaVersion
       delete movie.checkAfter
       movie.title=plain(movie.title,160)
-      if(!movie.pending&&movie.kind==='film'&&movie.streams?.some(embedURL)){
+      if(!movie.pending&&movie.kind==='film'&&movie.streams?.some(browserPlayer)){
         movie.streams=movie.streams.filter(videoURL)
         movie.url=movie.streams[0]
         movie.pending=true
@@ -100,13 +118,7 @@ async function catalog(db,ctx){
     }
   }
   if(results.some(r=>r.movies.includes('"pending":true')))ctx.waitUntil(refreshDetails(db,results).catch(()=>console.warn({event:'details_failed'})))
-  // Update at most one opted-in source per request, keeping the previous snapshot on failure.
-  ctx.waitUntil((async()=>{
-    const now=Date.now()
-    const due=await db.prepare("UPDATE sources SET checked=? WHERE id=(SELECT id FROM sources WHERE published=1 AND auto=1 AND checked<? ORDER BY checked LIMIT 1) RETURNING id,url,updated,json_extract(movies,'$[0].kind') AS kind")
-      .bind(now,now-21600000).first()
-    if(due)await sync(db,due)
-  })().catch(()=>console.warn({event:'sync_failed'})))
+  ctx.waitUntil(runDue(db).catch(()=>console.warn({event:'sync_failed'})))
   const totals=await db.prepare('SELECT film_id,SUM(plays) AS plays FROM film_plays WHERE day>=? GROUP BY film_id ORDER BY plays DESC').bind(day()-6).all()
   const published=new Set(films.map(m=>m.playId).filter(Boolean))
   const trending=totals.results.map(x=>x.film_id).filter(id=>published.has(id)).slice(0,10)
@@ -162,6 +174,7 @@ export async function manage(db,route,data){
   return {ok:true}
 }
 export default {
+  async scheduled(_event,env,ctx){ctx.waitUntil(maintain(env.DB))},
   async fetch(req,env,ctx){
     const route=new URL(req.url).pathname
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors})

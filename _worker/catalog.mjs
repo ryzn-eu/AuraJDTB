@@ -1,4 +1,4 @@
-import {embedURL} from '../players.mjs'
+import {browserPlayer} from '../players.mjs'
 class Invalid extends Error{}
 const fail=message=>{throw new Invalid(message)}
 const label=(s,n=140)=>String(s??'').replace(/[\x00-\x1f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,n)
@@ -51,7 +51,7 @@ export function clean(rows,kind='film'){
     const links=media([entry.url||entry.stream||entry.link||entry.contentUrl,entry.links,...(Array.isArray(entry.streams)?entry.streams:[])].filter(Boolean))
     const url=kind==='film'?links[0]:web(entry.url||entry.stream||entry.link||entry.contentUrl)
     if(!url||found.has(url))continue
-    if(kind==='film'&&(entry.directory||!playable.test(new URL(url).pathname)&&!embedURL(url)))continue
+    if(kind==='film'&&(entry.directory||!playable.test(new URL(url).pathname)&&!browserPlayer(url)))continue
     const path=new URL(url).pathname
     if(kind!=='radio'&&/\.(?:mp3|wav|flac|aac|ogg)$/i.test(path))continue
     if(/\.(?:jpg|gif|png|html?|exe|js|m3u|css)$/i.test(path))continue
@@ -129,7 +129,7 @@ export function publicPage(text,url){
 // https://veezie.st/creare-canali-per-veezie-st-per-gli-sviluppatori/
 function media(links){
   const list=(Array.isArray(links)?links.flat():[links]).flatMap(x=>String(x||'').split(/,\s*(?=https?:)/))
-  return [...new Set(list.map(x=>web(x.trim())).filter(x=>x&&(playable.test(new URL(x).pathname)||embedURL(x))))].slice(0,12)
+  return [...new Set(list.map(x=>browserPlayer(x.trim())||web(x.trim())).filter(x=>x&&(playable.test(new URL(x).pathname)||browserPlayer(x))))].slice(0,12)
 }
 async function channel(data,seen){
   const rows=[],queue=[]

@@ -40,7 +40,7 @@
     <option value="tv">TV · Playlist M3U</option>
    <option value="radio">Radio · M3U</option></select></label>
    <p id="format">Uno o più indirizzi HTTPS di cataloghi, uno per riga, oppure una lista di link video diretti.</p>
-   <p id="webNote">Incolla un canale per riga. Salva la bozza e premi Pubblica per mostrare i titoli in home. Copertine, trame ed episodi si aggiornano automaticamente. I siti esterni possono rendere il video indisponibile.</p><label class="row" id="channelsAuto" hidden><input type="checkbox" id="autoWeb">Aggiungi automaticamente i nuovi titoli di questi canali ogni 6 ore alla prima visita, conservando i precedenti</label>
+   <p id="webNote">Incolla un canale per riga. Salva la bozza e premi Pubblica per mostrare i titoli in home. Copertine, trame ed episodi si aggiornano automaticamente. I siti esterni possono rendere il video indisponibile.</p><label class="row" id="channelsAuto" hidden><input type="checkbox" id="autoWeb">Aggiungi automaticamente i nuovi titoli di questi canali ogni 6 ore, conservando i precedenti</label>
    <label>Nome della raccolta<input id="name" required maxlength="80" placeholder="Es. Nuove uscite"></label>
    <div class="modes">
     <button type="button" data-tab="paste" aria-pressed="true">Incolla</button>
@@ -50,7 +50,7 @@
    <label id="paste">Contenuto della lista<textarea id="source" rows="7" spellcheck="false" placeholder="https://video.example.org/catalogo.json"></textarea></label>
    <label id="upload" hidden>File TXT, M3U, M3U8 o JSON<input type="file" id="file" accept=".m3u,.m3u8,.txt,.json"></label>
    <div id="link" hidden><label>Indirizzo HTTPS della lista<input type="url" id="url" placeholder="https://…" autocomplete="off"></label>
-    <label class="row"><input type="checkbox" id="auto">Sincronizza dopo 6 ore alla prima visita del catalogo</label>
+    <label class="row"><input type="checkbox" id="auto">Sincronizza ogni 6 ore</label>
     <p>Le nuove voci di una fonte pubblicata con sincronizzazione attiva compariranno senza una nuova approvazione.</p>
    </div>
    <details><summary>Formati e limiti</summary>

@@ -361,11 +361,75 @@ test('Play only returns an unmodified playlist of the matching provider file',as
  assert.ok(m.maintenance)
  assert.deepEqual(m.streams,[])
 })
-test('same-tab navigation accepts only a matching episode or explicit movie player',async()=>{
- const {sameTabVideo}=await import('../players.mjs')
- const link='https://vixsrc.to/tv/123/1/1/'
- assert.equal(sameTabVideo([link],'S1 E1'),link)
- for(const url of [link+'?redirect=x',link.replace('.to','.to.invalid'),link.replace('/1/1','/1/2'),'https://vixsrc.to/movie/123','https://vixsrc.to/','https://mload.cam/?v=ValidId12'])assert.equal(sameTabVideo([url],'S1 E1'),'')
- assert.equal(sameTabVideo([link],''),'')
- assert.equal(sameTabVideo(['https://vixsrc.to/movie/123'],''),'https://vixsrc.to/movie/123')
+test('A provider preview or a different media identifier cannot count as an episode',async()=>{
+ const {playlist}=await import('./playback.mjs')
+ const id='abcdefghijkl'
+ const inspect=value=>{
+   const report={}
+   const stream=playlist('<script>setup({"sources":[{"file":"'+value+'"}]})</script>',id,report)
+   return {stream,status:report.status}
+ }
+ const base='https://strm14.uqload.vc/'
+ assert.deepEqual(inspect(base+'taunt/promo/master.m3u8'),{stream:'',status:'preview'})
+ assert.deepEqual(inspect(base+'hls2/01/12345/bbbbbbbbbbbb_o/master.m3u8'),{stream:'',status:'different-file'})
+ const link=base+'hls2/01/12345/'+id+'_o/master.m3u8'
+ assert.equal(inspect(link).stream,link)
+})
+test('A published second catalogue is searched in both directions, including nonstandard title paths',async t=>{
+ const db=memory()
+ const title='The One About Matthew Perry'
+ const row=await manage(db,'save',{name:'Canale',cards:[{page:'https://guardoseries.autos/serie/the-one-about-matthew-perry/',title}]})
+ const other=await manage(db,'save',{name:'Indice',cards:[{page:'https://eurostream.buzz/serie/',title:'Serie'}]})
+ await manage(db,'publish',{id:row.id,publish:true})
+ const item=(await manage(db,'review',{id:row.id})).movies[0]
+ const read=async q=>(await app.fetch(new Request('https://example.org/media?id='+item.playId+q),{DB:db},{})).json()
+ let heading=title
+ const calls=[]
+ t.mock.method(globalThis,'fetch',async url=>{
+   calls.push(url)
+   if(url.includes('guardoseries.autos/serie'))return new Response('<a href="/episodio/doc-stagione-1-episodio-1"></a>')
+   if(url.includes('/episodio/'))return new Response('',{status:403})
+   if(new URL(url).searchParams.get('s')===title)return new Response('<a href="/one-matthew-perry/" title="'+title+'">Scheda</a><a href="/altro/" title="'+title+' extra">Altro</a>')
+   if(url==='https://eurostream.buzz/one-matthew-perry/')return new Response('<h1 class="entry-title"><a>'+heading+'</a></h1>\n<strong>1&#215;01</strong> Parte I – <a href="https://media.example.org/1.m3u8">Video</a><br>1x02 Parte II – <a href="https://media.example.org/2.m3u8">Video</a>')
+   throw Error('unexpected URL')
+ })
+ assert.deepEqual((await read('&key=S1%20E1')).streams,[])
+ assert.equal(calls.some(x=>x.includes('eurostream')),false)
+ await manage(db,'publish',{id:other.id,publish:true})
+ assert.equal((await read('')).titles['S1 E1'],'Parte I')
+ assert.deepEqual((await read('&key=S1%20E1&variant=auto')).streams,['https://media.example.org/1.m3u8'])
+ heading='A different title'
+ assert.deepEqual((await read('&key=S1%20E1&variant=auto')).streams,[])
+})
+test('Scheduled sync retains progress IDs on a moved episode page and tolerates a failing catalogue',async t=>{
+ const db=memory()
+ const saved=await manage(db,'save',{name:'Raccolta',auto:true,cards:[
+   {title:'Serie',page:'https://guardoseries.autos/serie/vecchia/'},
+   {title:'Archivio',page:'https://eurostream.buzz/archivio/'}
+ ]})
+ const before=(await manage(db,'review',{id:saved.id})).movies
+ await manage(db,'publish',{id:saved.id,publish:true})
+ db.prepare('UPDATE sources SET checked=0 WHERE id=?').bind(saved.id).run()
+ t.mock.method(globalThis,'fetch',async url=>{
+   if(url==='https://guardoseries.autos/serie/')return new Response('<a href="/serie/nuova/" title="Serie">Serie</a><a href="/serie/oggi/" title="Oggi">Oggi</a>')
+   if(url.startsWith('https://guardoseries.autos/serie/'))return new Response('<a href="/episodio/serie-stagione-1-episodio-1"></a>')
+   return new Response('',{status:503})
+ })
+ const tasks=[]
+ await app.scheduled({}, {DB:db},{waitUntil:t=>tasks.push(t)})
+ await Promise.all(tasks)
+ const after=(await manage(db,'review',{id:saved.id})).movies
+ assert.equal(after.length,3)
+ assert.equal(after[0].title,'Oggi')
+ assert.equal(after[1].page,'https://guardoseries.autos/serie/nuova/')
+ assert.equal(after[1].playId,before[0].playId)
+ assert.equal(after[2].playId,before[1].playId)
+ assert.match((await manage(db,'sources',{})).sources[0].issue,/Conservati/)
+})
+test('Imported channel episodes keep validated player paths and do not lose the file fragment',()=>{
+ const url='https://uqload.vc/e/abcdefghijkl'
+ const fragment='https://loadm.cam/#episode1'
+ const movie=parse(JSON.stringify([{title:'Episodio',url,streams:[fragment,'https://host.example.org/video.mp4']}])).movies[0]
+ assert.deepEqual(movie.streams,[url,fragment,'https://host.example.org/video.mp4'])
+ assert.throws(()=>parse(JSON.stringify([{title:'Pagina',url:'https://uqload.vc/e/abcdefghijkl?redirect=wrong'}])))
 })

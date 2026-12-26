@@ -36,17 +36,3 @@ export function browserPlayer(raw){
   if(/^https:\/\/uqload\.vc\/e\/([a-z0-9]{12})(?:\?strm\d+\.uqload\.vc\/i\/\d+\/\d+\/\1)?$/.test(raw))return raw
   return embedURL(raw)
 }
-
-// Navigation is reserved for an exact episode or a movie player, never a site landing page.
-export function sameTabVideo(links,key){
-  for(const raw of links){
-    const checked=embedURL(raw)
-    if(!checked)continue
-    const u=new URL(checked)
-    if(u.hostname!=='vixsrc.to')continue
-    const match=u.pathname.match(/^\/tv\/\d+\/(\d+)\/(\d+)\/?$/)
-    if(match&&key==='S'+Number(match[1])+' E'+Number(match[2]))return u.href
-    if(!key&&u.pathname.startsWith('/movie/'))return u.href
-  }
-  return ''
-}

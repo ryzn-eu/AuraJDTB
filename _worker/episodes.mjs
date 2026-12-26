@@ -70,7 +70,7 @@ async function resolve(raw,signal,budget,depth=0){
   const url=web(raw)
   if(!url||depth>3||signal.aborted)return {}
   const host=new URL(url).hostname
-  const player=embedURL(raw)
+  const player=browserPlayer(raw)
   if(videoURL(url))return {streams:[url]}
   const id=player||url
   if(budget.has(id)||budget.size>=32)return {}
@@ -125,7 +125,7 @@ async function resolve(raw,signal,budget,depth=0){
   if(streams.length||depth>=3)return {streams}
   const candidates=unique(nested).filter(x=>{
     const checked=web(x)
-    return checked&&(embedURL(x)||videoURL(checked)||frameHosts.has(new URL(checked).hostname))
+    return checked&&(browserPlayer(x)||videoURL(checked)||frameHosts.has(new URL(checked).hostname))
   })
   return resolveBatch(candidates,signal,budget,depth+1)
 }
