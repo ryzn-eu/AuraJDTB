@@ -1,3 +1,4 @@
+import index from './player-index.json' with {type:'json'}
 import {bodyText} from './catalog.mjs'
 import {attr,plain} from './metadata.mjs'
 import {episodes} from './episodes.mjs'
@@ -38,7 +39,7 @@ async function findPage(origin,title,ctx){
 
 // The alternate is declared in the site's player props. Never run its scripts,
 // use a trailer, infer a TMDb ID, or assume the listed seasons are contiguous.
-export function listedPlayer(html,page,episode){
+export function listedPlayer(html,page,episode,save){
  const u=new URL(page)
  const id=u.pathname.split('/')[2]?.match(/^(\d+)-/)?.[1]
  if(!id)return ''
@@ -54,11 +55,13 @@ export function listedPlayer(html,page,episode){
    const {base,stagioni,s,e}=JSON.parse(match[1])
    if(base!=='https://vixsrc.to/tv/'+id||episode!=='S'+s+' E'+e||
      !stagioni.some(([season,keys])=>season===s&&keys.includes(e)))return ''
-   return matchedVix(base+'/'+s+'/'+e,episode)
+   const player=matchedVix(base+'/'+s+'/'+e,episode)
+   if(player)save?.({id:Number(id),seasons:stagioni})
+   return player
  }catch{return ''}
 }
 
-async function seriesPlayer(film,key,ctx){
+export async function seriesPlayer(film,key,ctx,save){
  const title=term(film.title,film.year).replace(/\s+\(Serie TV\)$/i,'')
  const page=await findPage(series,title,ctx)
  if(!page)return ''
@@ -67,10 +70,10 @@ async function seriesPlayer(film,key,ctx){
  if(clean(heading(html))!==clean(title)||film.year&&year!==String(film.year))return ''
  const row=episodes(html,new URL(page)).find(([label])=>label===key)
  if(!row)return ''
- return listedPlayer(await read(row[1].url,'GuardaSerieX',ctx),page,key)
+ return listedPlayer(await read(row[1].url,'GuardaSerieX',ctx),page,key,save)
 }
 
-async function filmPlayer(film,info,ctx){
+export async function filmPlayer(film,info,ctx){
  const year=String(film.year||info?.year||'')
  if(!/^\d{4}$/.test(year))return ''
  const title=term(film.title,year)
@@ -90,6 +93,20 @@ async function animeBackup(film,key,ctx){
  if(result.episode===key&&result.streams?.length)return result
 }
 
+// Snapshot of publicly listed title IDs and episode numbers. A new playId,
+// a remake or a missing episode invalidates the match. No media URLs,
+// signatures or player session data are cached.
+export function indexedPlayer(film,key,info={}){
+ const row=index[titleKey(film.title)]
+ if(!row||row.playId!==film.playId||!Number.isSafeInteger(row.id))return ''
+ const year=String(film.year||info.year||'')
+ if(row.year&&year&&row.year!==year)return ''
+ if(!key)return row.seasons?'':matchedVix('https://vixsrc.to/movie/'+row.id)
+ const m=key.match(/^S(\d+) E(\d+)$/)
+ if(!m||!row.seasons?.some(([s,episodes])=>s===Number(m[1])&&episodes.includes(Number(m[2]))))return ''
+ return matchedVix('https://vixsrc.to/tv/'+row.id+'/'+m[1]+'/'+m[2],key)
+}
+
 export async function expandPlayback(film,data,key,ctx){
  if(data.streams?.length||ctx.filter!=='all'||!film.page)return data
  const links=data.embeds||[]
@@ -100,7 +117,7 @@ export async function expandPlayback(film,data,key,ctx){
  }
  if(key&&data.episode===key&&['eurostreamings.digital','eurostream.buzz'].includes(data.provider)){
    const [other,player]=await Promise.all([
-     safe(()=>alternateSeries(film.title,key,'',film.year,ctx)),safe(()=>seriesPlayer(film,key,ctx))
+     safe(()=>alternateSeries(film.title,key,'',film.year,ctx)),indexedPlayer(film,key)||safe(()=>seriesPlayer(film,key,ctx))
    ])
    const exact=other?.episode===key?other:null
    const extras=(exact?.embeds||[]).filter(url=>embeddedFilm(url)||matchedVix(url,key))
@@ -110,7 +127,7 @@ export async function expandPlayback(film,data,key,ctx){
      playbackProvider:streams.length||extras.some(embeddedFilm)?'guardoseries.autos':player?'guardaseriex.fun':'guardoseries.autos'}
  }
  if(!key&&!data.episode&&data.provider==='guardaplay.autos'&&!links.some(url=>embeddedFilm(url)||matchedVix(url,''))){
-   const player=await safe(()=>filmPlayer(film,data.info,ctx))
+   const player=indexedPlayer(film,'',data.info)||await safe(()=>filmPlayer(film,data.info,ctx))
    if(browserPlayer(player))return {...data,embeds:[player,...links],playbackProvider:'filmsenzalimit.uno'}
  }
  return data

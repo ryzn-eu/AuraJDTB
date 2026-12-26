@@ -143,6 +143,9 @@ async function resolve(raw,signal,budget,depth,ctx,extractor){
   if(!url||depth>3||signal.aborted)return {}
   const host=new URL(url).hostname
   const player=browserPlayer(raw)
+  // A published VixSrc URL is a browser destination, never a media file.
+  // Leave navigation to the browser on clients that support same-tab playback.
+  if(ctx.player40&&player&&host==='vixsrc.to')return {}
   const id=player||url
   if(budget.has(id)||budget.size>=32)return {}
   budget.add(id)

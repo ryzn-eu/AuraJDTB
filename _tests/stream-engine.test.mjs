@@ -289,3 +289,18 @@ test('Absolute numbering in saga listings ignores repeated numbers from spin-off
  assert.deepEqual(rows.map(([key])=>key),['S1 E1','S1 E2'])
  assert.deepEqual(rows[0][1].variants.get('ITA'),['https://example.org/a.mp4'])
 })
+test('The catalogue index is pinned to the same published title, year and listed episode',async()=>{
+ const {indexedPlayer}=await import('../_worker/alternatives.mjs')
+ const index=JSON.parse(readFileSync(new URL('../_worker/player-index.json',import.meta.url)))
+ for(const [title,record] of Object.entries(index)){
+   const film={title,playId:record.playId,year:record.year}
+   const [s,keys]=record.seasons?.[0]||[]
+   const key=keys?'S'+s+' E'+keys[0]:''
+   assert.equal(indexedPlayer(film,key),'https://vixsrc.to/'+(keys?'tv/'+record.id+'/'+s+'/'+keys[0]:'movie/'+record.id))
+   assert.equal(indexedPlayer({...film,playId:'different'},key),'')
+   assert.equal(indexedPlayer({...film,title:'Different title'},key),'')
+   if(record.year)assert.equal(indexedPlayer({...film,year:1750},key),'')
+   assert.equal(indexedPlayer(film,'S999 E9999'),'')
+   if(keys)assert.equal(indexedPlayer(film,''),'')
+ }
+})

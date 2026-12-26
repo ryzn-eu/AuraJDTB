@@ -265,7 +265,7 @@ export default {
   async scheduled(_event,env,ctx){ctx.waitUntil(maintain(env.DB))},
   async fetch(req,env,ctx){
     const route=new URL(req.url).pathname
-    if(route==='/version'&&req.method==='GET')return reply({engine:'AuraTV Stream Engine',version:40})
+    if(route==='/version'&&req.method==='GET')return reply({engine:'AuraTV Stream Engine',version:41})
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors})
     try{
       if(route==='/guide'&&req.method==='GET')return await guide(req,ctx,cors)
