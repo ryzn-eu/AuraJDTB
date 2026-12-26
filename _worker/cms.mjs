@@ -1,3 +1,4 @@
+import {providerCards,syncProvider} from './providers.mjs'
 import {filmTrends,recordOpen,refreshPlayers} from './trends.mjs'
 import {archive,archiveInfo,refreshArchive} from './archive.mjs'
 import {protect} from './access.mjs'
@@ -98,7 +99,7 @@ export async function maintain(db){
   const {results}=await db.prepare('SELECT id,movies FROM sources WHERE published=1 ORDER BY updated ASC').all()
   await refreshDetails(db,results)
 }
-async function catalog(db,ctx,viewer){
+async function catalog(db,ctx,viewer,providers){
   const {results}=await db.prepare('SELECT id,movies FROM sources WHERE published=1 ORDER BY updated DESC').all()
   const seen=new Set(),films=[],byTitle=new Map()
   const entries=results.flatMap(row=>JSON.parse(row.movies)).filter(m=>visible(m))
@@ -197,10 +198,24 @@ async function catalog(db,ctx,viewer){
   const index=viewer?await archiveInfo(db):null
   const trending=viewer?await filmTrends(db,listing,scores,index):
     [...scores.keys()].sort((a,b)=>scores.get(b)-scores.get(a))
+  let sources
+  if(viewer&&providers==='enabled'){
+    try{
+      sources=await providerCards(db,ctx,listing,films,index)
+      const listed=new Set(listing.map(m=>m.playId))
+      const linked=new Set(sources.filter(x=>x.source).map(x=>x.playId))
+      for(const m of films){
+        if(!linked.has(m.playId)||listed.has(m.playId)||m.series||m.comingSoon)continue
+        const {alternateIDs,url,streams,...card}=m
+        listing.push({...card,pending:true,linked:true})
+        listed.add(m.playId)
+      }
+    }catch{console.warn({event:'provider_catalog_unavailable'})}
+  }
   const available=new Set(listing.map(m=>m.playId))
-  const comingSoon=viewer?films.filter(m=>m.kind==='film'&&m.playId&&!available.has(m.playId))
+  const comingSoon=viewer?films.filter(m=>m.kind==='film'&&m.comingSoon===true&&m.playId&&!available.has(m.playId)).slice(0,10)
     .map(({playId,title,year,poster,series,description,director,cast,duration,score,genres,backdrop})=>({playId,title,year,poster,series,description,director,cast,duration,score,genres,backdrop})):undefined
-  return Response.json({films:listing,trending,comingSoon,...(index?{archive:index}:{})},{headers:cors})
+  return Response.json({films:listing,trending,comingSoon,sources,...(index?{archive:index}:{})},{headers:cors})
 }
 export async function manage(db,route,data,options={}){
   if(route==='poster')return lookup(data.title,data.year).catch(()=>({}))
@@ -292,7 +307,7 @@ export const catalogueService={
     const claim=await env.DB.prepare("INSERT INTO daily_jobs(job,claimed) VALUES('scan',?) ON CONFLICT(job) DO UPDATE SET claimed=excluded.claimed WHERE claimed<? RETURNING claimed")
       .bind(now,now-22*3600000).first()
     if(!claim)return
-    for(const task of [()=>maintain(env.DB),()=>refreshReady(env),()=>refreshPlayers(env.DB),()=>refreshArchive(env.DB)]){
+    for(const task of [()=>maintain(env.DB),()=>refreshReady(env),()=>refreshPlayers(env.DB),()=>refreshArchive(env.DB),()=>syncProvider(env,now)]){
       try{await task()}catch{console.warn({event:'maintenance_failed'})}
     }
   },
@@ -326,7 +341,7 @@ export const catalogueService={
       }
       if(route==='/media'&&req.method==='GET')return await media(env.DB,new URL(req.url).searchParams,reply,context({signal:req.signal}))
       if(route==='/archive'&&req.method==='GET')return reply(await archive(env.DB,new URL(req.url).searchParams,context({signal:req.signal})))
-      if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx,env.viewer)
+      if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx,env.viewer,env.RAKUTEN_CATALOG)
       if(!route.startsWith('/admin/'))return reply({error:'Percorso non valido.'},404)
       if(!await allowed(req.headers.get('Authorization')))return reply({error:'Accesso riservato all’account staff.'},403)
       if(req.method!=='POST'||!req.headers.get('Content-Type')?.startsWith('application/json'))return reply({error:'Richiesta non valida.'},400)
