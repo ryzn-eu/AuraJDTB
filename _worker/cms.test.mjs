@@ -286,3 +286,9 @@ test('expose only validated browser players for the selected episode',async t=>{
  assert.deepEqual(r.embeds,[url])
  assert.deepEqual(r.streams,[])
 })
+test('prefer validated Uqload play forms and keep other providers in order',async()=>{
+ const {orderedEmbeds}=await import('./library.mjs')
+ const uq='https://uqload.vc/e/abcdefghijkl?strm14.uqload.vc/i/01/06097/abcdefghijkl'
+ const a='https://mload.cam/?v=ValidId12',b='https://vixsrc.to/tv/123/1/1/'
+ assert.deepEqual(orderedEmbeds([a,b,uq,uq,uq.replace('.vc/e/','.vc.example/e/'),uq+'&next=x']),[uq,a,b])
+})

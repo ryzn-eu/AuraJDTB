@@ -259,7 +259,9 @@ function showEmbedded(links){
    const frame=document.createElement('iframe')
    frame.className='externalPlayer'
    frame.title=$('#filmName').textContent+' · '+new URL(select.value).hostname
-   frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation')
+   // Uqload's visible Play button submits its own /dl form inside the frame.
+   const form=select.value.startsWith('https://uqload.vc/e/')
+   frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation'+(form?' allow-forms':''))
    frame.referrerPolicy='strict-origin-when-cross-origin'
    frame.allow='autoplay; fullscreen; picture-in-picture; encrypted-media'
    frame.src=select.value

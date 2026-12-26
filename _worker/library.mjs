@@ -50,6 +50,11 @@ export async function refreshDetails(db,rows){
     await db.prepare('UPDATE sources SET movies=? WHERE id=? AND published=1 AND movies=?').bind(value,row.id,row.movies).run()
   }
 }
+// Prefer the interactive player verified on episode pages, preserving source order otherwise.
+export function orderedEmbeds(links){
+  const rank=url=>url.startsWith('https://uqload.vc/e/')?0:1
+  return [...new Set(links.map(browserPlayer).filter(Boolean))].sort((a,b)=>rank(a)-rank(b)).slice(0,8)
+}
 export async function media(db,params,reply){
   const id=params.get('id'),index=params.get('episode'),label=params.get('key')
   const variant=params.get('variant')||'0',info=params.get('info')==='1'
@@ -64,7 +69,7 @@ export async function media(db,params,reply){
   const film=JSON.parse(row.movie)
   if(!film.page){
     const links=film.streams||[film.url]
-    return reply({...await resolveAll(links),embeds:links.map(browserPlayer).filter(Boolean).slice(0,8)})
+    return reply({...await resolveAll(links),embeds:orderedEmbeds(links)})
   }
   const title=plain(film.title)
   const mode=info?'info':''
@@ -79,7 +84,7 @@ export async function media(db,params,reply){
   const labels=result.episodes?.length?result.episodes:second.episodes
   return reply({
     episodes:labels,titles:{...second.titles,...result.titles},info:joined(result.info||{},second.info||{}),
-    embeds:[...new Set([...(result.embeds||[]),...(second.embeds||[])])].slice(0,8),
+    embeds:orderedEmbeds([...(result.embeds||[]),...(second.embeds||[])]),
     streams:[...new Set([...(result.streams||[]),...(second.streams||[])])].filter(videoURL).slice(0,12),
     languages:result.languages||[],blocked:!!(result.blocked||second.blocked),missing:!!(result.missing||second.missing),
     unavailable:!!(result.issue||result.unavailable||second.unavailable)

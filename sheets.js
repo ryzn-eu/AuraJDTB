@@ -255,7 +255,7 @@ async function movieLinks(i,requested){
    key=requested||seasonEpisode(i)
  }
  const direct=key?(item.imported?.get(key)||[]):(item.originalLinks||files[i])
- const result=key&&item.pending?await requestJSON(sourceURL(i)+'&player=28&variant=auto&key='+encodeURIComponent(key),23000).catch(()=>({unavailable:true})):data
+ const result=key&&item.pending?await requestJSON(sourceURL(i)+'&player=30&variant=auto&key='+encodeURIComponent(key),23000).catch(()=>({unavailable:true})):data
  const {videoURL,browserPlayer}=await import('./players.mjs?v=studio28')
  const embeds=[...new Set([...direct,...result.embeds||[]].map(browserPlayer).filter(Boolean))]
  const urls=[...new Set([...direct,...result.streams||[]].map(videoURL).filter(Boolean))]
