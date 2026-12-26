@@ -77,3 +77,16 @@
   .winter-home .holiday-row h2{font-size:1.02em}
 }
 @media(prefers-reduced-motion:reduce){#winterSnow div{animation:none}}
+.season-pick{display:flex;align-items:center;justify-content:space-between;padding:.75em 3vw .75em .75em;background:linear-gradient(110deg,#451329,#1c101f 65%,#401823);border:1px solid #ffc47548;border-radius:1em}
+.season-pick .tile{text-align:left;gap:1.5em}
+.season-pick .poster{width:6em;flex:none}
+.season-pick small{display:flex;align-items:center;color:#ffda99;gap:.45em;font-size:1em}
+.season-pick strong{display:block;font-size:1.65em;margin-top:.25em}
+@media(max-width:690px){
+ .season-pick .poster{width:4em}
+ .season-pick .tile{gap:.75em}
+ .season-pick small{font-size:.77em}
+ .season-pick strong{font-size:1em}
+ .season-pick .btn span{display:none}
+ .season-pick .btn{width:2.9em;height:2.9em;flex:none;padding:0;border-radius:50%}
+}

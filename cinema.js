@@ -128,24 +128,32 @@ function shelves(){
      if(list.length===max)break
    }
    if(!list.length)return ''
+   if(kind==='rank')ids=list
+   if(kind==='festive'&&ids.length===1){
+     const i=list[0]
+     return '<section class="rail holiday-row"><div class="season-pick"><button class="tile" data-film="'+i+'"><span class="poster">'+portrait(i)+'</span><span><small>'+icon('spark')+' Natale su Aura TV</small><strong>'+escapeTV(films[i][0])+'</strong></span></button><button class="btn hot" data-start="'+i+'" aria-label="Riproduci '+escapeTV(films[i][0])+'">'+icon('play')+'<span>Riproduci</span></button></div></section>'
+   }
    const group=collections.push({name,kind,keys:ids.map(filmKey)})-1
    const iconName={resume:'clock',rank:'trend',rated:'star',festive:'spark'}[kind]
    const cards=list.slice(0,max).map((i,n)=>kind==='resume'?keep(i):
     '<button class="tile poster" data-film="'+i+'" aria-label="'+escapeTV(films[i][0])+'">'+portrait(i)+
      (kind==='rank'||kind==='rated'?'<span class="rank"><sup>#</sup>'+(n+1)+'</span>':'')+'</button>').join('')
-   return '<section class="rail'+(kind==='festive'?' holiday-row':'')+'"><div class="head"><h2>'+(iconName?icon(iconName):'')+escapeTV(name)+'</h2><button data-collection="'+group+'">Vedi tutti '+icon('arrow')+'</button></div><div class="row '+(kind==='resume'?'':'posters')+'">'+cards+'</div></section>'
+   const arrows=kind==='rank'&&list.length>6?'<button class="rank-arrow" data-step="-1" aria-label="Film precedenti">'+icon('left')+'</button><button class="rank-arrow" data-step="1" aria-label="Film successivi">'+icon('right')+'</button>':''
+   return '<section class="rail'+(kind==='festive'?' holiday-row':kind==='rank'?' trending-row':'')+'"><div class="head"><h2>'+(iconName?icon(iconName):'')+escapeTV(name)+'</h2>'+arrows+'<button data-collection="'+group+'">Vedi tutti '+icon('arrow')+'</button></div><div class="row '+(kind==='resume'?'':'posters')+'">'+cards+'</div></section>'
  }
  const resume=all.filter(i=>historyTV[filmKey(i)]).sort((a,b)=>historyTV[filmKey(b)].date-historyTV[filmKey(a)].date)
  let html=take('Continua a guardare',resume,'resume',4)
  const movies=all.filter(i=>!isShow(i))
+ let holidayRow=''
  if(window.auraSession?.festive){
-   const holiday=movies.filter(i=>/\b(?:natale|christmas|natalizi[aoei]|capodanno)\b/i.test(films[i][0]))
+   const holiday=movies.filter(i=>readyFilm(i)&&/\b(?:natale|christmas|natalizi[aoei]|capodanno|grinch|santa clause?|elf|elfo|schiaccianoci|polar express|befana|uno rosso|sotto il vischio|la famiglia claus)\b/i.test(films[i][0]))
      .sort((a,b)=>Number(!!additions.get(b).poster)-Number(!!additions.get(a).poster))
-   html+=take('Natale su Aura TV',holiday,'festive')
+   holidayRow=take('Natale su Aura TV',holiday,'festive')
  }
  const popular=rankedFilms().filter(free)
  const fresh=movies.filter(i=>additions.get(i).archivePost)
- if(popular.length)html+=take('In tendenza',popular,'rank')
+ if(popular.length)html+=take('In tendenza',popular,'rank',20)
+ html+=holidayRow
  html+=take('Ultimi arrivi',fresh.length?fresh.slice(0,120):all)
  html+=take('Serie TV',all.filter(isShow))
  const rated=movies.filter(i=>additions.get(i).score).sort((a,b)=>additions.get(b).score-additions.get(a).score)
@@ -176,7 +184,10 @@ function render(){
  $('#filters').hidden=home
  if(home){
    featureView()
+   const offset=catalog.querySelector('.trending-row .row')?.scrollLeft
    catalog.innerHTML=shelves()
+   const row=catalog.querySelector('.trending-row .row')
+   if(row&&offset)row.scrollLeft=offset
    return
  }
  hero.replaceChildren()
@@ -405,6 +416,10 @@ document.addEventListener('click',e=>{
  const d=b.dataset
  if(b.classList.contains('close'))hide(b.closest('dialog'))
  if(d.live!=null)hide($('#channels'))
+ if(d.step){
+   const row=b.closest('.trending-row').querySelector('.row')
+   row.scrollBy({left:Number(d.step)*row.clientWidth,behavior:reduceMotion.matches?'instant':'smooth'})
+ }
  if(d.collection!=null){collectionKeys=collections[Number(d.collection)];navigate('Raccolta')}
  if(d.tab&&sheetState){sheetState.tab=d.tab;paintStory()}
  if(d.show)d.show==='control'?showControl():show($('#'+d.show))

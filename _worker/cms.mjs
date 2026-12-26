@@ -1,3 +1,4 @@
+import {filmTrends,recordOpen,refreshPlayers} from './trends.mjs'
 import {archive,archiveInfo,refreshArchive} from './archive.mjs'
 import {protect} from './access.mjs'
 import {catalogueReady,refreshReady} from './availability.mjs'
@@ -51,7 +52,12 @@ function assignIds(movies,previous=[]){
 const day=()=>Math.floor(Date.now()/86400000)
 async function recordPlay(req,db){
   if(req.headers.get('Origin')!==origin)return reply({error:'Origine non valida.'},403)
-  const id=new URL(req.url).searchParams.get('id')
+  const params=new URL(req.url).searchParams
+  if(params.has('open')){
+    await recordOpen(db,Number(params.get('open')))
+    return new Response(null,{status:204,headers:cors})
+  }
+  const id=params.get('id')
   if(!/^[a-f0-9-]{36}$/.test(id||''))return reply({error:'Film non valido.'},400)
   await db.prepare(`INSERT INTO film_plays(day,film_id,plays)
     SELECT ?,?,1 WHERE EXISTS (
@@ -87,6 +93,7 @@ async function runDue(db){
   if(due)await sync(db,due)
 }
 export async function maintain(db){
+  await db.prepare('DELETE FROM gp_opens WHERE day<?').bind(day()-6).run()
   await runDue(db).catch(()=>console.warn({event:'sync_failed'}))
   const {results}=await db.prepare('SELECT id,movies FROM sources WHERE published=1 ORDER BY updated ASC').all()
   await refreshDetails(db,results)
@@ -189,8 +196,9 @@ async function catalog(db,ctx,viewer){
     const id=ids.get(row.film_id)
     if(id)scores.set(id,(scores.get(id)||0)+row.plays)
   }
-  const trending=[...scores.keys()].sort((a,b)=>scores.get(b)-scores.get(a)).slice(0,10)
   const index=viewer?await archiveInfo(db):null
+  const trending=viewer?await filmTrends(db,listing,scores,index):
+    [...scores.keys()].sort((a,b)=>scores.get(b)-scores.get(a))
   return Response.json({films:listing,trending,...(index?{archive:index}:{})},{headers:cors})
 }
 export async function manage(db,route,data,options={}){
@@ -280,12 +288,13 @@ export const catalogueService={
     if(event.cron!=='* * * * *')ctx.waitUntil(maintain(env.DB))
     else {
       ctx.waitUntil(refreshReady(env))
+      ctx.waitUntil(refreshPlayers(env.DB).catch(()=>console.warn({event:'player_refresh_failed'})))
       ctx.waitUntil(refreshArchive(env.DB).catch(()=>console.warn({event:'archive_refresh_failed'})))
     }
   },
   async fetch(req,env,ctx){
     const route=new URL(req.url).pathname
-    if(route==='/version'&&req.method==='GET')return reply({engine:'AuraTV Stream Engine',version:43})
+    if(route==='/version'&&req.method==='GET')return reply({engine:'AuraTV Stream Engine',version:45})
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors})
     try{
       if(route==='/guide'&&req.method==='GET')return await guide(req,ctx,cors)

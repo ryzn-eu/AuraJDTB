@@ -9,6 +9,11 @@ const end=Date.parse('2027-01-09T23:00:00Z')
 const real=process.env.AURA_CARDS
 const cards=real?JSON.parse(readFileSync(real,'utf8')).map(m=>m.card):
  Array.from({length:15},(_,i)=>[i+10,(i<7?'Natale ':'Film ')+i,2026,'',['Commedia'],8])
+const listing=real?JSON.parse(readFileSync(process.env.AURA_LISTING,'utf8')):{
+ films:cards.slice(0,6).map(([post,title,year])=>({kind:'film',title,year,archivePost:post,verifiedInline:true,
+   pending:true,playId:'gp-'+post,ready:{'':{mode:'inline',url:'https://uqload.vc/e/abcdefghijkl'}}})),
+ trending:[],archive:{version:1,count:cards.length}
+}
 const config=`
  const viewer={uid:'local-qa',getIdToken:async()=>'local-test'}
  window.firebase={initializeApp(options){const app={options,auth:()=>({
@@ -21,7 +26,7 @@ async function test(browser,mode){
  p.setDefaultTimeout(9000)
  p.on('pageerror',e=>errors.push(e.message))
  let checks=0,loads=0
- const remaining=mode==='boundary'?2300:86400000
+ const remaining=mode==='boundary'?4800:86400000
  await p.addInitScript(()=>{
    const Native=window.Audio
    window.Audio=function(){window.track=new Native();return window.track}
@@ -43,7 +48,7 @@ async function test(browser,mode){
        if(mode==='paid'||mode==='boundary'&&checks>1)return json({allowed:true,now:end,until:end+86400000})
        return json({allowed:true,free:true,now:end-remaining,until:end})
      }
-     if(path==='/films')return json({films:[],trending:[],archive:{version:1,count:cards.length}})
+     if(path==='/films')return json(listing)
      if(path==='/archive'&&url.searchParams.has('post'))return json({info:{description:'Trama della scheda'}})
      if(path==='/archive'){
        const start=url.searchParams.has('before')?1000000-Number(url.searchParams.get('before')):0
@@ -80,7 +85,11 @@ async function test(browser,mode){
        assert.ok(checks>1)
      }else{
        await p.waitForFunction(()=>archiveDone)
-       if(real)await p.waitForFunction(()=>document.querySelector("#hero img.bg")?.naturalWidth&&document.querySelectorAll(".holiday-row img").length===6&&[...document.querySelectorAll(".holiday-row img")].every(i=>i.naturalWidth),null,{timeout:26000})
+       if(real){
+         assert.ok(await p.locator('.trending-row [data-film]').count()>=15)
+         assert.ok(await p.evaluate(()=>[...document.querySelectorAll('.holiday-row [data-film],.trending-row [data-film]')].every(b=>readyFilm(+b.dataset.film))))
+         console.log('trend',await p.locator('.trending-row .rank').count(),'season',await p.locator('.holiday-row [data-film]').count())
+       }else assert.equal(await p.locator('.holiday-row [data-film]').count(),6)
        for(const [width,height] of [[1440,940],[1024,768],[820,960],[691,800],[390,844],[320,640]]){
          await p.setViewportSize({width,height})
          const overflow=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth)
@@ -101,7 +110,15 @@ async function test(browser,mode){
        assert.equal(await p.evaluate(()=>track.paused),true)
        await p.click('#story .close')
        await p.waitForFunction(()=>!track.paused)
-       await p.click('.holiday-row [data-collection]')
+       if(real){
+         await p.click('.trending-row [data-step="1"]')
+         await p.waitForFunction(()=>document.querySelector('.trending-row .row').scrollLeft>0)
+         await p.click('.trending-row [data-collection]')
+         assert.ok(await p.locator('.grid [data-film]').count()>=15)
+       }else{
+         await p.click('.holiday-row [data-collection]')
+         assert.equal(await p.locator('.grid [data-film]').count(),6)
+       }
        assert.equal(await p.evaluate(()=>track.paused),true)
        console.log('collection',await p.innerText('#pageHeading'))
        await p.click('#top .navlogo')

@@ -38,9 +38,14 @@ const stationLogos=new Map(Object.entries({
 }))
 const additions=new Map()
 let trends=[]
+function readyFilm(i){
+ const m=additions.get(i),entry=m?.ready?.['']
+ return !!entry&&!m.series&&!m.child&&!m.noPlayer&&!!entry.url&&
+   (entry.mode==='direct'||entry.mode==='inline'&&m.verifiedInline===true)
+}
 function rankedFilms(){
  const ids=new Map(values.filter(i=>films[i][3]==='Film').map(i=>[additions.get(i).playId,i]))
- return trends.map(id=>ids.get(id)).filter(i=>i!=null)
+ return trends.map(id=>ids.get(id)).filter(i=>i!=null&&readyFilm(i))
 }
 const escapeTV=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')
 const filmKey=i=>additions.get(i)?.id??i
@@ -136,12 +141,13 @@ let archiveRows=[],archiveVersion=0,archiveNext=null,archiveDone=false
 function joinArchive(){
  const identity=m=>fold(m.title).replace(/\s*\(\d{4}\)$/,'')+'|'+(m.year||'')
  const matches=new Map(staffFilms.filter(m=>m.kind==='film'&&!m.series).map(m=>[identity(m),m]))
+ const verified=new Map(staffFilms.filter(m=>m.archivePost).map(m=>[m.archivePost,m]))
  const rows=[],merged=new Set()
  for(const [post,title,year,file,genres,score] of archiveRows){
    const poster=file?'https://image.tmdb.org/t/p/w500/'+file:''
    const movie={title,year,poster,genres,score,kind:'film',pending:true,archivePost:post,playId:'gp-'+post}
-   const known=matches.get(identity(movie))
-   if(known&&!merged.has(known)){
+   const known=verified.get(post)||matches.get(identity(movie))
+   if(known&&(!known.archivePost||known.archivePost===post)&&!merged.has(known)){
      merged.add(known)
      rows.push({...known,archivePost:post,poster:poster||known.poster,genres:genres.length?genres:known.genres,score:score||known.score})
    }else rows.push(movie)
@@ -294,6 +300,7 @@ function showTracks({video,hls,dash}){
    selector('Audio',audio,audio.findIndex(t=>t.enabled),n=>audio.forEach((t,k)=>{t.enabled=k===n}))
  }
 }
+const openedFilms=new Set()
 async function firstVideo(i,session){
  const {signal,selection}=session
  const active=()=>!signal.aborted&&session===playSession&&playing===i&&detail.open
@@ -306,6 +313,11 @@ async function firstVideo(i,session){
    frame.sandbox='allow-scripts allow-forms allow-same-origin allow-presentation'
    frame.allow='autoplay; fullscreen; picture-in-picture; camera none; microphone none; geolocation none'
    frame.referrerPolicy='origin'
+   const item=additions.get(i)
+   if(item.verifiedInline&&!openedFilms.has(item.archivePost)){
+     openedFilms.add(item.archivePost)
+     requestService(service+'/play?open='+item.archivePost,{method:'POST',keepalive:true}).catch(()=>openedFilms.delete(item.archivePost))
+   }
    frame.src=session.inline
    v.hidden=true
    $('#pip').hidden=true

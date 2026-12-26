@@ -45,3 +45,15 @@ CREATE TABLE IF NOT EXISTS gp_movies (
 CREATE TABLE IF NOT EXISTS gp_scan (
   num INTEGER PRIMARY KEY, total INTEGER NOT NULL, checked INTEGER NOT NULL
 );
+
+-- Only browser-confirmed inline movies enter the Home recommendations.
+CREATE TABLE IF NOT EXISTS gp_players (
+  post INTEGER PRIMARY KEY REFERENCES gp_movies(post) ON DELETE CASCADE,
+  url TEXT NOT NULL, verified INTEGER NOT NULL, checked INTEGER NOT NULL,
+  attempted INTEGER NOT NULL DEFAULT 0, failures INTEGER NOT NULL DEFAULT 0
+);
+-- Opening a cross-origin frame is an interest signal, never proof of playback.
+CREATE TABLE IF NOT EXISTS gp_opens (
+  day INTEGER NOT NULL, post INTEGER NOT NULL, opens INTEGER NOT NULL,
+  PRIMARY KEY(day,post)
+);

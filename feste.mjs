@@ -3,7 +3,7 @@ export function decorate(){
  const doc=document,body=doc.body
  const css=doc.createElement('link')
  css.rel='stylesheet'
- css.href=new URL('./feste.css?v=44',import.meta.url).href
+ css.href=new URL('./feste.css?v=45',import.meta.url).href
  doc.head.append(css)
  const abort=new AbortController()
  const {signal}=abort
