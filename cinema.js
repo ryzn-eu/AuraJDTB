@@ -158,10 +158,11 @@ function shelves(){
    holidayRow=take('Natale su Aura TV',holiday,'festive')
  }
  const popular=rankedFilms().filter(free)
- const arrivals=movies.filter(i=>additions.get(i).providerAdded&&providerLink(additions.get(i)))
-   .sort((a,b)=>additions.get(b).providerAdded-additions.get(a).providerAdded)
- const fresh=[...arrivals,...movies.filter(i=>additions.get(i).archivePost)]
+ const arrivals=movies.filter(i=>providerLink(additions.get(i)))
+   .sort((a,b)=>additions.get(a).providerSource.position-additions.get(b).providerSource.position)
+ const fresh=movies.filter(i=>readyFilm(i)&&additions.get(i).archivePost)
  if(popular.length)html+=take('In tendenza',popular,'rank',20)
+ html+=take('Gratis su Rakuten TV',arrivals,'rakuten')
  html+=holidayRow
  html+=take('Ultimi arrivi',fresh.length?fresh.slice(0,120):all)
  html+=take('Serie TV',all.filter(isShow))
@@ -198,6 +199,7 @@ function render(){
  $('#auraRadio').hidden=view!=='Radio'||!!q||!!category
  $('#filters').hidden=home
  if(home){
+   if(feature.some(i=>i>=0&&!homeAvailable(i)))selectFeatures()
    featureView()
    const offset=catalog.querySelector('.trending-row:not(.upcoming) .row')?.scrollLeft
    catalog.innerHTML=shelves()
@@ -324,7 +326,7 @@ async function openFilm(i,key,external=false){
  const item=additions.get(i)
  if(!item||item.comingSoon)return
  const launch=++launchTicket
- external=external||!!((item.providerAdded||item.linked)&&!item.ready)
+ external=external||!!(providerLink(item)&&!readyFilm(i)&&!item.archiveResult?.inline)
  const url=external&&providerLink(item)
  if(external&&!url)return notice('Disponibilità da verificare.')
  // Native hosts own playback. Browser helpers only assist with external return.
@@ -333,7 +335,7 @@ async function openFilm(i,key,external=false){
    const current=()=>launch===launchTicket&&item===additions.get(i)&&fromView===view&&
      fromSheet===story.open&&(!fromSheet||sheetState?.i===i)
    try{
-     const {preparePlayback}=await import('./playback-host.mjs')
+     const {preparePlayback}=await import('./playback-host.mjs?v=48')
      if(!current())return
      const host=await preparePlayback(item,url,current)
      if(!host||!current())return
@@ -490,7 +492,7 @@ document.addEventListener('click',e=>{
  }
  if(d.provider!=null)return openFilm(Number(d.provider),undefined,true)
  if(d.start!=null)openFilm(Number(d.start),d.key)
- if(d.slide!=null){rotate(Number(d.slide));$('#dots [aria-pressed=true]').focus({preventScroll:true})}
+ if(d.slide!=null){rotate(Number(d.slide));$('#dots [aria-pressed=true]')?.focus({preventScroll:true})}
  if(d.full!=null)expand(b.closest('dialog'))
  if(d.save!=null||d.alert!=null){
    const i=Number(d.save??d.alert),key=filmKey(i),isAlert=d.alert!=null

@@ -1,3 +1,4 @@
+import {latest as rakutenInfo,rakutenResponse,refreshOffers} from './rakuten-it.mjs'
 import {filmTrends,recordOpen,refreshPlayers} from './trends.mjs'
 import {archive,archiveInfo,refreshArchive} from './archive.mjs'
 import {protect} from './access.mjs'
@@ -200,7 +201,8 @@ async function catalog(db,ctx,viewer){
   const available=new Set(listing.map(m=>m.playId))
   const comingSoon=viewer?films.filter(m=>m.kind==='film'&&m.playId&&!available.has(m.playId))
     .map(({playId,title,year,poster,series,description,director,cast,duration,score,genres,backdrop})=>({playId,title,year,poster,series,description,director,cast,duration,score,genres,backdrop})):undefined
-  return Response.json({films:listing,trending,comingSoon,...(index?{archive:index}:{})},{headers:cors})
+  const rakuten=viewer?await rakutenInfo(db).catch(()=>undefined):undefined
+  return Response.json({films:listing,trending,comingSoon,rakuten,...(index?{archive:index}:{})},{headers:cors})
 }
 export async function manage(db,route,data,options={}){
   if(route==='poster')return lookup(data.title,data.year).catch(()=>({}))
@@ -288,7 +290,12 @@ export const catalogueService={
   async scheduled(event,env,ctx){
     const now=event.scheduledTime
     const time=new Intl.DateTimeFormat('it-IT',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit'}).format(now)
-    if(time!=='03:00')return
+    // The existing 01:00 and 02:00 UTC triggers straddle DST. Use the other
+    // slot for offers, keeping its subrequest budget separate from the archive.
+    if(time!=='03:00'){
+      if(time==='02:00'||time==='04:00')await refreshOffers(env.DB,now)
+      return
+    }
     const claim=await env.DB.prepare("INSERT INTO daily_jobs(job,claimed) VALUES('scan',?) ON CONFLICT(job) DO UPDATE SET claimed=excluded.claimed WHERE claimed<? RETURNING claimed")
       .bind(now,now-22*3600000).first()
     if(!claim)return
@@ -298,7 +305,7 @@ export const catalogueService={
   },
   async fetch(req,env,ctx){
     const route=new URL(req.url).pathname
-    if(route==='/version'&&req.method==='GET')return reply({engine:'AuraTV Stream Engine',version:46})
+    if(route==='/version'&&req.method==='GET')return reply({engine:'AuraTV Stream Engine',version:48,rakuten:(await rakutenInfo(env.DB).catch(()=>null))?.total||0})
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors})
     try{
       if(route==='/guide'&&req.method==='GET')return await guide(req,ctx,cors)
@@ -326,7 +333,10 @@ export const catalogueService={
       }
       if(route==='/media'&&req.method==='GET')return await media(env.DB,new URL(req.url).searchParams,reply,context({signal:req.signal}))
       if(route==='/archive'&&req.method==='GET')return reply(await archive(env.DB,new URL(req.url).searchParams,context({signal:req.signal})))
-      if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx,env.viewer)
+      if(route==='/films'&&req.method==='GET'){
+        if(env.viewer&&new URL(req.url).searchParams.get('rakuten')==='it')return await rakutenResponse(env.DB,cors)
+        return await catalog(env.DB,ctx,env.viewer)
+      }
       if(!route.startsWith('/admin/'))return reply({error:'Percorso non valido.'},404)
       if(!await allowed(req.headers.get('Authorization')))return reply({error:'Accesso riservato all’account staff.'},403)
       if(req.method!=='POST'||!req.headers.get('Content-Type')?.startsWith('application/json'))return reply({error:'Richiesta non valida.'},400)

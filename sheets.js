@@ -79,14 +79,13 @@ function filmActions(i,sheet,episode){
  const m=additions.get(i)
  if(m.comingSoon)return '<span class="btn" role="status">Coming Soon</span>'
  const external=providerLink(m)
- const primary=m.ready?.['']||m.archiveResult?.inline
+ const primary=readyFilm(i)||m.archiveResult?.inline
  const play='<button class="btn hot primary" data-start="'+i+'" data-key="'+escapeTV(episode)+'">'+icon('play')+'Riproduci'+
    (sheet&&episode?'<small>'+escapeTV(episode)+'</small>':'')+'</button>'
  if(external){
-   const destination='<button class="btn '+(primary?'':'hot primary')+'" data-provider="'+i+'" aria-label="Riproduci su Rakuten TV">'+icon('play')+(primary?'Altra fonte':'Riproduci')+'</button>'
+   const destination='<button class="btn '+(primary?'':'hot primary')+'" data-provider="'+i+'" aria-label="Riproduci su Rakuten TV">'+icon('play')+(primary?'Rakuten TV':'Riproduci su Rakuten TV')+'</button>'
    if(primary)return play+(sheet?destination:'')
-   const fallback=sheet&&m.archivePost&&!m.noPlayer?'<button class="btn" data-start="'+i+'">Altra fonte</button>':''
-   return destination+fallback
+   return destination
  }
  if(m.noPlayer||m.providerAdded||m.linked)return '<span role="status">Riproduzione non disponibile</span>'
  return play
@@ -96,21 +95,9 @@ function returnHelp(m){
  if(window.top!==window&&/^[a-z0-9-]{1,60}$/.test(m.playId)){
    return '<div class="returnHelp"><a href="/#film/'+m.playId+'" target="_blank" rel="noopener noreferrer">Apri questa scheda nel browser</a> per usare Rakuten TV.</div>'
  }
- const ua=navigator.userAgent
- const mobile=/Android|iPhone|iPad|iPod/.test(ua)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1
- const firefox=/Firefox\//.test(ua)
- const helper=firefox||!mobile&&/Chrome\//.test(ua)
- const store=firefox?'https://addons.mozilla.org/it/firefox/addon/tampermonkey/':
-   'https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo'
- const app=installedAura()
- const help=app?'Chiudi la finestra di Rakuten TV o usa Indietro per tornare al film.':
-   'Per tornare qui da Rakuten TV usa '+(mobile?'il gesto o il tasto Indietro.':'Indietro nel browser.')
- return '<div class="returnHelp">'+help+(helper&&!app?
-   '<details><summary>Freccia Aura TV facoltativa</summary>Per tornare anche dalla Home di Rakuten TV, installa '+
-   '<a href="'+store+'" target="_blank" rel="noopener noreferrer">Tampermonkey</a>, poi '+
-   '<a href="/aura-return.user.js" target="_blank" rel="noopener noreferrer">aggiungi Torna ad Aura TV</a> e ricarica Aura. '+
-   (firefox?'':'In Chrome potrebbe essere necessario consentire gli script utente nei dettagli di Tampermonkey. ')+
-   'Lo script ricorda il film in questa scheda per un massimo di sei ore.</details>':'')+'</div>'
+ const note=installedAura()?'Chiudi la finestra del player per tornare ad Aura.':
+   'Usa Indietro per tornare alla scheda del film.'
+ return '<div class="returnHelp">Rakuten TV · Gratis con pubblicità. '+note+'</div>'
 }
 function heroHTML(i,sheet=false,episode=''){
  if(i==null||i<0)return '<div class="hero"><div id="spot" class="copy"><h1 class="storyTitle">Aura TV</h1><button class="btn hot primary" data-nav="Serie TV">Esplora serie TV</button></div><div class="slides" id="dots" hidden></div></div>'

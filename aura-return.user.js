@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Torna ad Aura TV
+// @name         Auratv Fallback
 // @namespace    https://www.auratv.it/
-// @version      1.0.0
+// @version      1.1.0
 // @description  Torna al film di Aura TV quando esci dal player Rakuten TV nella stessa scheda.
 // @match        https://www.auratv.it/*
 // @match        https://www.rakuten.tv/*
@@ -9,22 +9,27 @@
 // @run-at       document-start
 // @grant        GM_getTab
 // @grant        GM_saveTab
+// @grant        GM.getTab
+// @grant        GM.saveTab
 // ==/UserScript==
 
 ;(()=>{
  'use strict'
  if(window!==window.top)return
+ // Tampermonkey has callbacks, Safari Userscripts uses Promise-based APIs.
+ const getTab=typeof GM_getTab==='function'?GM_getTab:cb=>GM.getTab().then(cb).catch(()=>{})
+ const saveTab=typeof GM_saveTab==='function'?GM_saveTab:(value,cb)=>GM.saveTab(value).then(cb).catch(()=>{})
  const aura='https://www.auratv.it'
  const valid=s=>typeof s?.id==='string'&&/^[a-z0-9-]{1,60}$/.test(s.id)&&
    typeof s.slug==='string'&&/^[a-z0-9][a-z0-9_-]{0,179}$/.test(s.slug)
  if(location.origin===aura){
-   window.addEventListener('pageshow',()=>GM_saveTab({}))
+   window.addEventListener('pageshow',()=>saveTab({}))
    document.addEventListener('aura:prepare',event=>{
      let data
      try{data=JSON.parse(event.detail)}catch{return}
      if(!valid(data)||data.provider!=='rakuten_tv'||data.action!=='prepare'||data.version!==1)return
      event.preventDefault()
-     GM_saveTab({id:data.id,slug:data.slug,time:Date.now(),player:false},
+     saveTab({id:data.id,slug:data.slug,time:Date.now(),player:false},
        ()=>document.dispatchEvent(new CustomEvent('aura:prepared',{detail:event.detail})))
    })
    return
@@ -44,7 +49,7 @@
      Date.now()-state.time<(state.player?21600000:30000)
    function finish(back){
      stop()
-     GM_saveTab({})
+     saveTab({})
      if(back)location.replace(aura+'/#film/'+state.id)
    }
    function check(){
@@ -53,7 +58,7 @@
      if(path!==player)return finish(state.player===true&&['','/it','/it/home'].includes(path))
      if(!state.player){
        state.player=true
-       GM_saveTab(state)
+       saveTab(state)
      }
      if(document.body&&!button?.isConnected){
        button=document.createElement('button')
@@ -71,6 +76,6 @@
    check()
  }
  window.addEventListener('pagehide',()=>{live=false;stop()})
- window.addEventListener('pageshow',e=>{if(e.persisted){live=true;GM_getTab(watch)}})
- GM_getTab(watch)
+ window.addEventListener('pageshow',e=>{if(e.persisted){live=true;getTab(watch)}})
+ getTab(watch)
 })()

@@ -64,3 +64,9 @@ CREATE TABLE IF NOT EXISTS gp_details (
 CREATE TABLE IF NOT EXISTS daily_jobs (
  job TEXT PRIMARY KEY, claimed INTEGER NOT NULL
 );
+
+-- Published Italian AVOD catalogue. Batch 0 commits one complete snapshot.
+CREATE TABLE IF NOT EXISTS rakuten_it (
+ stamp INTEGER NOT NULL, batch INTEGER NOT NULL, total INTEGER NOT NULL,
+ cards TEXT NOT NULL CHECK(json_valid(cards)), PRIMARY KEY(stamp,batch)
+);

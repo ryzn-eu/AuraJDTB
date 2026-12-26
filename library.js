@@ -57,7 +57,9 @@ function homeEpisodes(m){
 }
 function homeAvailable(i,resume=false){
  const m=additions.get(i)
- if(!m?.ready||films[i][3]!=='Film')return false
+ if(!m||m.child||m.comingSoon||films[i][3]!=='Film')return false
+ if(!resume&&!m.series&&m.providerSource?.playbackStatus==='AVOD'&&providerLink(m))return true
+ if(!m.ready)return false
  const saved=resume&&historyTV[filmKey(i)]
  if(resume&&!saved)return false
  if(!m.series)return !saved?.episode&&readyFilm(i)
@@ -236,7 +238,7 @@ function openProvider(m){
 }
 function restoreFilm(){
  if(!initialFilm)return
- const i=values.find(i=>additions.get(i).playId===initialFilm)
+ const i=values.find(i=>additions.get(i).playId===initialFilm||additions.get(i).providerKey===initialFilm)
  if(i==null)return
  const previous=returnState()
  const group=previous?.collection&&collections.find(c=>c.name===previous.collection)
@@ -271,28 +273,56 @@ function clearFilmReturn(){
  }catch{}
  try{history.replaceState(history.state,'',location.pathname+location.search)}catch{}
 }
+let offerStamp=0
+async function syncOffers(remote){
+ const info=remote.rakuten
+ if(!info){
+   offerStamp=0
+   providerRows=Array.isArray(remote.sources)?remote.sources:[]
+   return
+ }
+ if(offerStamp===info.stamp&&providerRows.length===info.total)return
+ try{
+   const r=await requestService(service+'/films?rakuten=it',{signal:AbortSignal.timeout(12000)})
+   if(!r.ok)throw Error('catalogue')
+   const {cards,expires,total}=await r.json()
+   if(!Array.isArray(cards)||cards.length!==total||!Number.isFinite(expires)||expires<=Date.now())throw Error('expired')
+   const items=cards.map(([number,id,title,year,minutes,poster,genres,description,backdrop],n)=>{
+     const source={provider:'rakuten_tv',id,expires,type:'external',playbackStatus:'AVOD',position:n}
+     if(!Number.isSafeInteger(number)||number<=0||!providerLink({providerSource:source})||!title||!Array.isArray(genres))throw Error('card')
+     return {playId:'rt-'+number,source,status:'AVAILABLE_EXTERNAL',added:info.stamp,created:true,
+       metadata:{title,year,duration:minutes+' min',poster,genres,description,backdrop}}
+   })
+   providerRows=items
+   offerStamp=info.stamp
+ }catch{
+   lastCheck=0
+   providerRows=providerRows.filter(p=>p.source?.expires>Date.now())
+ }
+}
 function mergeProviders(rows){
  if(!providerRows.length)return rows
- const existing=new Map()
+ const existing=new Map(),titles=new Map()
+ const titleId=m=>fold(m.title).replace(/\s*\(\d{4}\)$/,'').replace(/[^a-z0-9]/g,'')+'|'+m.year
  for(const m of rows){
-   if(m.series||m.kind!=='film')continue
+   if(m.series||m.kind!=='film'||m.comingSoon)continue
    existing.set(m.playId,m)
    if(m.archivePost)existing.set('gp-'+m.archivePost,m)
+   const key=titleId(m)
+   if(m.year)titles.set(key,titles.has(key)?null:m)
  }
- const output=new Map()
- const titleId=m=>fold(m.title).replace(/[^a-z0-9]/g,'')+'|'+m.year
- const seen=new Set(rows.filter(m=>m.kind==='film'&&!m.series).map(titleId))
- const created=[]
+ const output=new Map(),created=[]
  for(const {playId,source,metadata,added,status,created:isNew} of providerRows){
-   const current=existing.get(playId)
-   const extra={providerSource:source,providerStatus:status}
-   if(current){
-     // No second copy of an archive card. Preserve the poster, ID and all Aura data.
-     if(!current.comingSoon&&source)output.set(current,{...current,...extra,providerInfo:metadata})
-   }else if(isNew&&!seen.has(titleId(metadata))){
-     const m={...metadata,...extra,playId,pending:true,kind:'film',providerAdded:added}
-     created.push(m)
-     seen.add(titleId(metadata))
+   const extra={providerKey:playId,providerSource:source,providerStatus:status}
+   if(!providerLink(extra))continue
+   const current=existing.get(playId)||(isNew&&titles.get(titleId(metadata)))
+   // Only one unambiguous title + year may reuse the archive ID and progress.
+   if(current&&!output.has(current)){
+     const merged={...current,...extra,providerInfo:metadata}
+     for(const k of ['poster','genres','description','duration','backdrop'])if(!merged[k]?.length&&metadata[k])merged[k]=metadata[k]
+     output.set(current,merged)
+   }else if(isNew){
+     created.push({...metadata,...extra,playId,pending:true,kind:'film',providerAdded:added})
    }
  }
  return [...rows.map(m=>output.get(m)||m),...created]
@@ -340,7 +370,7 @@ function upcomingTitles(catalogue=staffFilms){
 }
 function renderLibrary(stations){
  if(playing>=0||$('dialog[open]')){lastCheck=0;return}
- const version=JSON.stringify([staffFilms,stations,trends,archiveVersion,archiveRows.length,providerRows])
+ const version=JSON.stringify([staffFilms,stations,trends,archiveVersion,archiveRows.length,offerStamp||providerRows,providerRows.length])
  if(version===lastCatalog)return
  const previous=additions.get(feature[slide])?.playId
  additions.clear()
@@ -365,7 +395,7 @@ async function syncFilms(){
     if(!homeFormats&&remote.films.some(m=>m.ready)){
       try{homeFormats=await import('./players.mjs?v=43')}catch{lastCheck=0}
     }
-    providerRows=Array.isArray(remote.sources)?remote.sources:[]
+    await syncOffers(remote)
     staffFilms=remote.films.filter(f=>f.kind!=='film'||f.linked||Object.keys(f.ready||{}).length)
     trends=remote.trending||[]
     const version=remote.archive?.version||0
@@ -378,6 +408,7 @@ async function syncFilms(){
     }
   }else lastCheck=0
   if(archiveVersion&&!archiveDone){
+    if(providerRows.length&&!initialFilm)renderLibrary(stations)
     // Show the newest batch first. Fetch only metadata in the background,
     // resuming at the last successful cursor after a network interruption.
     try{

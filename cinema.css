@@ -433,3 +433,13 @@ button.tile{min-width:0}
 .returnHelp{margin-top:.95em;color:#d4d7e3;font-size:max(14px,.84em);line-height:1.45;max-width:38em}
 .returnHelp summary{cursor:pointer;margin:.35em 0;color:#ff9daf;font-weight:550}
 .returnHelp a{text-decoration:underline;text-underline-offset:.18em;color:#fff}
+
+#installAura{width:min(28em,92vw);font:500 clamp(15px,1.08vw,18px)/1.45 Outfit,system-ui,sans-serif;max-height:92dvh;background:#171a24;color:#fff;padding:1.55em;border-radius:1.4em;border:1px solid #ffffff24}
+#installAura::backdrop{background:#050611cc;backdrop-filter:blur(8px)}
+#installAura .close{position:static;float:right;width:2.4em;height:2.4em;background:#ffffff14;border-radius:50%}
+#installAura img{border-radius:11px;display:block}
+#installAura h2{font-size:1.53em;letter-spacing:-.03em;line-height:1.15;margin:.65em 0 .4em}
+#installAura p{font-size:.98em;color:#d9dce6;margin:0}
+#installAura .fine{font-size:.88em;color:#bdc4d3;margin:.6em 0}
+#installAura .btn{width:100%;display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:1em;font-size:1em;min-height:3em;height:auto;padding:.75em 1em;text-align:center;white-space:normal}
+#installAura .regularBack,#installAura .reloadAura{margin:1em auto 0;color:#ffafbe;padding:.6em .2em;text-decoration:underline;text-underline-offset:.2em}
