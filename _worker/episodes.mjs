@@ -66,11 +66,15 @@ export function direct(html,url){
   }
   return unique(links).slice(0,12)
 }
-async function resolve(raw,signal,depth=0){
+async function resolve(raw,signal,budget,depth=0){
   const url=web(raw)
-  if(!url||depth>3)return {}
+  if(!url||depth>3||signal.aborted)return {}
   const host=new URL(url).hostname
   const player=embedURL(raw)
+  if(videoURL(url))return {streams:[url]}
+  const id=player||url
+  if(budget.has(id)||budget.size>=32)return {}
+  budget.add(id)
   if(player&&host==='loadm.cam'){
     // This embed identifies its file in the fragment. Its HTML is identical even for missing files.
     const lookup=new URL('https://loadm.cam/api/public/resolve')
@@ -83,16 +87,15 @@ async function resolve(raw,signal,depth=0){
     }
     const target=JSON.parse(await bodyText(result,16000)).url
     if(!web(target))return {missing:true}
-    return resolve(target,signal,depth+1)
+    return resolve(target,signal,budget,depth+1)
   }
-  if(videoURL(url))return {streams:[url]}
   if(!frameHosts.has(host)&&(!player||/youtube|vimeo/.test(host)))return {}
   const response=await fetch(url,{...headers,signal})
   if(!response.ok){
     await response.body?.cancel()
     if([301,302,303,307,308].includes(response.status)&&depth<2){
       const next=absolute(response.headers.get('Location')||'',url)
-      if(next&&next!==url)return resolve(next,signal,depth+1)
+      if(next&&next!==url)return resolve(next,signal,budget,depth+1)
     }
     return {blocked:[401,403,451].includes(response.status)}
   }
@@ -107,17 +110,24 @@ async function resolve(raw,signal,depth=0){
     }
   }
   if(streams.length||depth>=3)return {streams}
-  const next=nested.find(x=>x!==url&&(embedURL(x)||videoURL(x)||frameHosts.has(new URL(x).hostname)))
-  return next?resolve(next,signal,depth+1):{}
+  const candidates=unique(nested).filter(x=>{
+    const checked=web(x)
+    return checked&&(embedURL(x)||videoURL(checked)||frameHosts.has(new URL(checked).hostname))
+  })
+  return resolveBatch(candidates,signal,budget,depth+1)
 }
 export async function resolveAll(links){
-  const signal=AbortSignal.timeout(6000)
-  const results=await Promise.allSettled(unique(links).slice(0,10).map(raw=>resolve(raw,signal)))
+  return resolveBatch(links,AbortSignal.timeout(6000),new Set(),0)
+}
+async function resolveBatch(links,signal,budget,depth){
+  // Direct media need no network lookup. Bound fan-out across the entire tree.
+  const inputs=unique(links).filter(webLink=>web(webLink)).sort((a,b)=>Number(!!videoURL(b))-Number(!!videoURL(a)))
+  const results=await Promise.allSettled(inputs.slice(0,depth?6:10).map(raw=>resolve(raw,signal,budget,depth)))
   const resolved=results.map(r=>r.value||{})
   return {
     streams:unique(resolved.flatMap(r=>r.streams||[])).slice(0,12),
     blocked:resolved.some(r=>r.blocked),missing:resolved.some(r=>r.missing),
-    unavailable:results.some(r=>r.status==='rejected')
+    unavailable:results.some(r=>r.status==='rejected'||r.value?.unavailable)
   }
 }
 export async function discover(html,u,index,variant=0,mode=''){

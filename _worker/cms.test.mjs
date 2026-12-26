@@ -263,3 +263,16 @@ test('A recommendation below a missing synopsis never supplies a plot',async()=>
  const html='<meta name="description" content="Guardare Serie streaming italiano. Serie Altadefinizione, senza limiti guarda Serie cb01 serie in streaming."><div class="mvic-desc"><h3>Serie</h3><div class="simplesocialbuttons"></div><div class="mvic-info"></div><p class="f-desc">Trama di un altro titolo</p>'
  assert.equal(metadata(html,new URL('https://guardoseries.autos/serie/serie/')).description,undefined)
 })
+test('S1 E1 keeps a working sibling when the first nested host denies access',async t=>{
+  const {discover}=await import('./episodes.mjs')
+  const seen=[]
+  t.mock.method(globalThis,'fetch',async url=>{
+    seen.push(url)
+    if(url==='https://uprot.net/episode')return new Response('<iframe src="https://clicka.cc/no"></iframe><iframe src="https://uprot.net/episode"></iframe><iframe src="https://uqload.vc/embed-good.html"></iframe>')
+    if(url==='https://uqload.vc/embed-good.html')return new Response('<video src="https://example.org/one.m3u8"></video>')
+    return new Response('',{status:403})
+  })
+  const result=await discover('1x01 <a href="https://uprot.net/episode">Play</a><br>1x02 <a href="https://clicka.cc/wrong">Play</a>',new URL('https://eurostream.buzz/show/'),'S1 E1','auto')
+  assert.deepEqual(result.streams,['https://example.org/one.m3u8'])
+  assert.equal(seen.length,3)
+})

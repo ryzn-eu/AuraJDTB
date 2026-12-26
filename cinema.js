@@ -260,8 +260,8 @@ async function openFilm(i,key){
    item.episode=actual||undefined
    $('#filmName').textContent=[title,actual].filter(Boolean).join(' · ')
    if(!urls.length){
-      const reason=result.blocked&&result.missing?'Una fonte ha negato l’accesso e l’altra non trova l’episodio.':
-       result.missing?'Episodio assente alla fonte.':result.blocked?'Le fonti hanno negato l’accesso al video.':
+      const reason=result.blocked&&result.missing?'Accesso negato da una fonte. Episodio assente su un’altra.':
+       result.missing?'Episodio assente alla fonte.':result.blocked?'Una fonte ha negato l’accesso. Nessun altro video disponibile.':
        result.unavailable?'Le fonti non sono raggiungibili.':'Nessun flusso video disponibile per questo titolo.'
       return playbackError(reason)
    }
