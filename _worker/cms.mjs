@@ -106,9 +106,15 @@ async function catalog(db,ctx){
         const first=byTitle.get(key)
         if(first){
           if(!first.poster)first.poster=movie.poster
-          if(first.pending&&!movie.pending)Object.assign(first,movie,{poster:movie.poster||first.poster,pending:false})
-          if(movie.pending)continue
-          first.streams=[...new Set([...(first.streams||[first.url]),...(movie.streams||[movie.url])])].slice(0,12)
+          // Keep the published IDs of distinct resolvers, without exposing their page URLs.
+          const links=[...new Set([...(first.streams||[]),...(movie.streams||[])].filter(videoURL))].slice(0,12)
+          if(movie.pending){
+            if(!first.pending)Object.assign(first,{playId:movie.playId,pending:true})
+            else if(first.playId!==movie.playId){
+              first.alternateIDs=[...new Set([...(first.alternateIDs||[]),movie.playId])].slice(0,3)
+            }
+          }
+          if(links.length){first.url=links[0];first.streams=links}
           continue
         }
         byTitle.set(key,movie)

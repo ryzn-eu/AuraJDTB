@@ -100,7 +100,9 @@ function includeFilms(data){
    target.imported??=new Map()
    if(additions.get(i).pending){
      target.importedIDs??=new Map()
-     target.importedIDs.set(episode,additions.get(i).playId)
+     const card=additions.get(i)
+     const ids=[...(target.importedIDs.get(episode)||[]),card.playId,...(card.alternateIDs||[])]
+     target.importedIDs.set(episode,[...new Set(ids)].slice(0,4))
    }
    target.imported.set(episode,[...new Set([...(target.imported.get(episode)||[]),...files[i]])])
    if(parent!==i)additions.get(i).child=true

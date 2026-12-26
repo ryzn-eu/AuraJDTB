@@ -269,13 +269,20 @@ async function movieLinks(i,requested,signal){
  }
  const direct=key?(item.imported?.get(key)||[]):(item.originalLinks||files[i])
  const request=key||data.embeds?.length||!data.streams?.length
- const importedID=item.importedIDs?.get(key)
- const page=item.pending&&request&&!item.grouped?sourceURL(i)+'&player=33&variant=auto'+(key?'&key='+encodeURIComponent(key):''):''
- const imported=importedID?service+'/media?id='+encodeURIComponent(importedID)+'&player=33':''
- const [result,extra]=await Promise.all([page?playRequest(page,signal):key?{}:data,imported?playRequest(imported,signal):{}])
- if(!page&&imported)Object.assign(result,extra)
+ const lookups=new Set()
+ const add=(id,episode='')=>{
+   const path=service+'/media?id='+encodeURIComponent(id)+'&player=33&variant=auto'
+   lookups.add(path+(episode?'&key='+encodeURIComponent(episode):''))
+ }
+ if(item.pending&&!item.grouped&&(request||item.alternateIDs?.length)){
+   add(item.playId,key)
+   for(const id of item.alternateIDs||[])add(id,key)
+ }
+ for(const id of item.importedIDs?.get(key)||[])add(id)
+ const responses=await Promise.all([...lookups].map(url=>playRequest(url,signal)))
+ const result=responses.find(r=>r.streams?.length)||responses.find(r=>r.playbackStatus==='preview')||responses[0]||data
  const {videoURL}=await import('./players.mjs?v=studio34')
- const backup=!key&&page?data.streams||[]:[]
- const urls=[...new Set([...direct,...(result.streams||[]),...(extra.streams||[]),...backup].map(videoURL).filter(Boolean))]
+ const backup=!key?data.streams||[]:[]
+ const urls=[...new Set([...direct,...responses.flatMap(r=>r.streams||[]),...backup].map(videoURL).filter(Boolean))]
  return {urls,key,result}
 }

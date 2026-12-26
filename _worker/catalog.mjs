@@ -50,11 +50,11 @@ export function clean(rows,kind='film'){
     if(!entry||typeof entry!=='object')continue
     const links=media([entry.url||entry.stream||entry.link||entry.contentUrl,entry.links,...(Array.isArray(entry.streams)?entry.streams:[])].filter(Boolean))
     const url=kind==='film'?links[0]:web(entry.url||entry.stream||entry.link||entry.contentUrl)
-    if(!url||found.has(url))continue
+    if(!url)continue
     if(kind==='film'&&(entry.directory||!playable.test(new URL(url).pathname)&&!browserPlayer(url)))continue
     const path=new URL(url).pathname
     if(kind!=='radio'&&/\.(?:mp3|wav|flac|aac|ogg)$/i.test(path))continue
-    if(/\.(?:jpg|gif|png|html?|exe|js|m3u|css)$/i.test(path))continue
+    if(/\.(?:jpg|gif|png|html?|exe|js|m3u|css)$/i.test(path)&&!(kind==='film'&&browserPlayer(url)))continue
     let basename=path.split('/').pop()||'Film'
     try{basename=decodeURIComponent(basename)}catch{}
     const title=label(entry.title||entry.name||basename.replace(/\.[^.]+$/,'').replace(/_/g,' '))
@@ -69,6 +69,7 @@ export function clean(rows,kind='film'){
         continue
       }
     }
+    if(found.has(url))continue
     movies.push({kind:['tv','radio'].includes(kind)?kind:'film',title,url,poster:web(entry.poster||entry.cover||entry.image||entry.logo||entry.thumbnailUrl),year:/^(19|20)\d\d$/.test(year)?year:'',
       genre:label(entry.genre||entry.group||(kind==='radio'?'Radio':kind==='tv'?'TV':'Film'),56),director:label(entry.director,96)})
     if(kind==='film'){

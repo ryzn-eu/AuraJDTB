@@ -567,3 +567,24 @@ test('Cloud preflight reads public HLS only and keeps video and unknown fallback
  assert.deepEqual(calls,[streams[0],streams[3],streams[4]])
  assert.deepEqual(data.streams,[streams[4],streams[1],streams[2],streams[3],streams[0]])
 })
+test('Keep recognized HTML players and all alternatives when primary links repeat',()=>{
+ const first='https://uqload.vc/embed-abcdefghijkl.html'
+ const links=['https://example.org/a.mp4','https://example.org/b.mp4']
+ const rows=links.map(url=>({title:'Serie · 1x01',url:first,streams:[url]}))
+ const {movies}=parse(JSON.stringify([...rows,{title:'Invalid',url:'https://example.org/news.html'}]))
+ assert.equal(movies.length,1)
+ assert.deepEqual(movies[0].streams,[first,...links])
+})
+test('Matching published episode lists expose distinct lookup IDs without exposing host pages',async()=>{
+ const db=memory()
+ const urls=['https://uqload.vc/e/abcdefghijkl','https://vixsrc.to/tv/123/1/1/','https://example.org/full.mp4']
+ for(const url of urls){
+   const {id}=await manage(db,'save',{name:'List',movies:[{title:'Serie · 1x01',url}]})
+   await manage(db,'publish',{id,publish:true})
+ }
+ const {films}=await (await app.fetch(new Request('https://unit.example.org/films'),{DB:db},{waitUntil(){}})).json()
+ assert.equal(films.length,1)
+ assert.equal(new Set([films[0].playId,...films[0].alternateIDs]).size,2)
+ assert.deepEqual(films[0].streams,[urls[2]])
+ assert.doesNotMatch(JSON.stringify(films),/uqload|vixsrc/)
+})
