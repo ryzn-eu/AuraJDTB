@@ -1,5 +1,5 @@
 import {bodyText} from './catalog.mjs'
-import {browserPlayer} from '../players.mjs'
+import {browserPlayer,videoURL} from '../players.mjs'
 
 // Read the first media field from the provider's public player configuration.
 // The base-36 dictionary is data. Never run downloaded scripts or modify the URL.
@@ -35,15 +35,57 @@ export function playlist(html,id,report={}){
   return ''
 }
 
-// Only a Play gesture requests the normal embed form for a published catalog item.
-// No arbitrary destination, forwarded cookies, media proxy or cached playback links.
-export async function playback(data,origin){
+// https://uqload.vc/api.html#file_direct_link
+// Only the Worker can supply this credential. Never forward a provider response,
+// error message, redirect or secret to the caller. Media are fetched by the player.
+async function directLink(id,key){
+  const endpoint=new URL('https://uqload.vc/api/file/direct_link')
+  endpoint.search=new URLSearchParams({key,file_code:id,hls:'1'})
+  try{
+    const response=await fetch(endpoint.href,{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)})
+    if(!response.ok){
+      await response.body?.cancel()
+      return [401,403].includes(response.status)?{blocked:true}:{unavailable:true}
+    }
+    const {status,result}=JSON.parse(await bodyText(response,64000))
+    if([401,403].includes(Number(status)))return {blocked:true}
+    if(Number(status)!==200||!result)return {unavailable:true}
+    const duration=Number(result.file_length)
+    if(duration>0&&duration<=60)return {playbackStatus:'preview'}
+    const versions=Array.isArray(result.versions)?result.versions.slice(0,8):[]
+    const links=[result.hls_direct,...versions.map(v=>v?.url)]
+    const streams=[]
+    let preview=false
+    for(const link of links){
+      if(typeof link!=='string'||link.length>4096||!videoURL(link))continue
+      const u=new URL(link)
+      if(u.port||u.hash||!/(^|\.)uqload\.vc$/.test(u.hostname)||!/\.(m3u8|mp4)$/i.test(u.pathname))continue
+      let decoded
+      try{decoded=decodeURIComponent(link)}catch{continue}
+      if(link.includes(key)||decoded.includes(key)||[...u.searchParams.keys()].some(k=>/^(api_?key|key|password)$/i.test(k)))continue
+      if(/\/(?:taunt|promo|ad|preview)\//i.test(u.pathname)){preview=true;continue}
+      streams.push(link)
+    }
+    return streams.length?{streams}:{playbackStatus:preview?'preview':'no-playlist'}
+  }catch{return {unavailable:true}}
+}
+
+// Only a Play gesture can request playback of a published catalog item.
+export async function playback(data,origin,apiKey){
   if(!data.embeds?.length)return data
-  const links=[...new Set(data.embeds.filter(value=>browserPlayer(value)&&value.startsWith('https://uqload.vc/e/')))].slice(0,3)
-  if(!links.length)return data.streams?.length?data:{...data,playbackStatus:'no-provider'}
-  const results=await Promise.all(links.map(link=>playForm(link,origin)))
+  const key=typeof apiKey==='string'?apiKey.trim():''
+  const links=new Map()
+  for(const value of data.embeds){
+    const player=browserPlayer(value)
+    const id=player.match(/^https:\/\/uqload\.vc\/(?:e\/([a-z0-9]{12})(?:\?|$)|embed-([a-z0-9]{12})\.html$)/)
+    if(id&&(id[1]||key))links.set(id[1]||id[2],player)
+    if(links.size===3)break
+  }
+  if(!links.size)return data.streams?.length?data:{...data,playbackStatus:'no-provider'}
+  const results=await Promise.all([...links].map(([id,link])=>key?directLink(id,key):playForm(link,origin)))
   const streams=[...new Set([...(data.streams||[]),...results.flatMap(r=>r.streams||[])])].slice(0,12)
-  if(streams.length)return {...data,streams,playbackStatus:'ready'}
+  // Only the browser can confirm video frames and the final duration.
+  if(streams.length)return {...data,streams,playbackStatus:'candidate'}
   const error=results.find(r=>r.playbackStatus==='preview')||results.find(r=>r.maintenance)||results[0]
   return {...data,...error}
 }
@@ -68,7 +110,7 @@ async function playForm(link,origin){
     if(/the system is under maintenance/i.test(html))return {...data,maintenance:true}
     const report={}
     const stream=playlist(html,id,report)
-    if(stream)return {...data,streams:[stream],playbackStatus:'ready'}
+    if(stream)return {streams:[stream]}
     return {...data,playbackStatus:report.status}
   }catch{return {...data,unavailable:true}}
 }

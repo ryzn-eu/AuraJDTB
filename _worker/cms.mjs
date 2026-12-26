@@ -1,4 +1,4 @@
-import {staffPreview,readChannel,source} from './sites.mjs'
+import {staffPreview,readChannel,channelRoot} from './sites.mjs'
 import {cover,media,webCards,renewWeb,refreshDetails} from './library.mjs'
 import {playback} from './playback.mjs'
 import {plain} from './metadata.mjs'
@@ -102,7 +102,7 @@ async function catalog(db,ctx){
         movie.pending=true
       }
       if(movie.kind==='film'){
-        const key=movie.title.toLowerCase()+'|'+movie.year
+        const key=movie.title.toLowerCase()+'|'+movie.year+'|'+!!movie.series
         const first=byTitle.get(key)
         if(first){
           if(!first.poster)first.poster=movie.poster
@@ -141,7 +141,7 @@ export async function manage(db,route,data){
     const movies=cards.length&&!data.movies?.length?[]:clean(data.movies,kind).movies
     const incoming=webCards(cards)
     movies.push(...incoming)
-    const roots=[...new Set(incoming.map(m=>new URL(m.page).origin+'/'))]
+    const roots=[...new Set(incoming.map(m=>channelRoot(m.page)).filter(Boolean))]
     const link=roots.length&&roots.length<=12?'sites:'+roots.join(','):url
     if(!movies.length||movies.length>1000)fail('Salva da 1 a 1.000 titoli.')
     assignIds(movies)
@@ -160,9 +160,9 @@ export async function manage(db,route,data){
   }
   if(!row.url&&['sync','auto'].includes(route)){
     const {movies}=await db.prepare('SELECT movies FROM sources WHERE id=?').bind(row.id).first()
-    const roots=[...new Set(JSON.parse(movies).map(m=>source(m.page)?.origin).filter(Boolean))]
+    const roots=[...new Set(JSON.parse(movies).map(m=>channelRoot(m.page)).filter(Boolean))]
     if(roots.length&&roots.length<=12){
-      row.url='sites:'+roots.map(x=>x+'/').join(',')
+      row.url='sites:'+roots.join(',')
       await db.prepare("UPDATE sources SET url=? WHERE id=? AND url=''").bind(row.url,row.id).run()
     }
   }
@@ -187,7 +187,7 @@ export default {
         if(req.headers.get('Origin')!==origin)return reply({error:'Origine non valida.'},403)
         const params=new URL(req.url).searchParams
         if(params.has('info'))return reply({},400)
-        return await media(env.DB,params,async(data,status)=>reply(status?data:await playback(data,origin),status))
+        return await media(env.DB,params,async(data,status)=>reply(status?data:await playback(data,origin,env.UQLOAD_API_KEY),status))
       }
       if(route==='/media'&&req.method==='GET')return await media(env.DB,new URL(req.url).searchParams,reply)
       if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx)

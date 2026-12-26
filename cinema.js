@@ -291,16 +291,17 @@ async function openFilm(i,key){
    $('#filmName').textContent=[title,actual].filter(Boolean).join(' · ')
    if(!urls.length){
       const reason=result.maintenance?'La fonte è in manutenzione. Riprova più tardi.':
-       result.playbackStatus==='preview'?'La fonte ha restituito solo una clip. Episodio completo non disponibile.':
-       result.playbackStatus==='no-playlist'?'La fonte non ha restituito il video dell’episodio.':
-       result.blocked&&result.missing?'Accesso negato da una fonte. Episodio assente su un’altra.':
-       result.missing?'Episodio assente alla fonte.':result.blocked?'Una fonte ha negato l’accesso. Nessun altro video disponibile.':
+       result.playbackStatus==='preview'?'La fonte ha restituito solo una clip. '+(actual?'Episodio':'Film')+' completo non disponibile.':
+       result.playbackStatus==='no-playlist'?'La fonte non ha restituito il video.':
+       result.blocked&&result.missing?'Accesso negato da una fonte. Video assente su un’altra.':
+       result.missing?'Video assente alla fonte.':result.blocked?'Una fonte ha negato l’accesso. Nessun altro video disponibile.':
+       result.playbackStatus==='no-provider'?'Le fonti non offrono un flusso per il player interno.':
        result.unavailable?'Le fonti non sono raggiungibili.':'Nessun flusso video disponibile per questo titolo.'
       return playbackError(reason)
    }
    item.originalLinks??=files[i]
    files[i]=urls
-   if(urls.length>1||item.episode&&(item.pending||item.importedIDs?.has(actual)))return await firstVideo(i,urls)
+   if(urls.length>1||item.pending||item.importedIDs?.has(actual))return await firstVideo(i,urls)
    v.onloadedmetadata=()=>restoreTime(i)
    startVideo(i)
  }catch{if(ticket===playbackTicket&&detail.open)playbackError('Impossibile caricare il video.')}

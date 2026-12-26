@@ -3,6 +3,15 @@ import {discover} from './episodes.mjs'
 import {collect,fail,bodyText,publicPage,web} from './catalog.mjs'
 
 // Restrict server requests to channel roots and their public title paths.
+const guard='https://guardoseries.autos'
+const movieIndex=guard+'/guarda-film-streaming-ita/'
+function guardMovie(u){
+  return u.origin===guard&&/^\/(?!wp-|serie\/|film\/|serie-tv\/|feed\/|guarda-film-streaming-ita\/)[a-z0-9][a-z0-9-]{0,179}\/$/i.test(u.pathname)
+}
+export function channelRoot(value){
+  const u=source(value)
+  return u&&(guardMovie(u)?movieIndex:u.origin+'/')
+}
 const paths=new Map([
  ['altadefinizionex.ws',/^\/[\w-]+\/\d+-[\w-]+\.html$/],
  ['streaming-community.gift',/^\/titles\/\d+-[\w-]+$/],
@@ -19,20 +28,27 @@ export function source(value){
   if(u.hostname==='streaming-community.promo')u.hostname='streaming-community.gift'
   if(u.hostname==='eurostream.ing'&&u.pathname==='/')u.hostname='eurostream.buzz'
   const pattern=paths.get(u.hostname)
-  if(pattern&&(u.pathname==='/'||pattern.test(u.pathname)))return u
+  if(pattern&&(u.pathname==='/'||pattern.test(u.pathname)||u.href===movieIndex||guardMovie(u)))return u
 }
 function attribute(tag,key){
   return tag.match(new RegExp('\\s'+key+'\\s*=\\s*["\']([^"\']+)["\']','i'))?.[1]
 }
 export function inspect(html,u){
   const titles=new Map()
-  if(u.pathname==='/'){
+  const moviesOnly=u.href===movieIndex
+  if(u.pathname==='/'||moviesOnly){
     for(const match of html.matchAll(/<a\s[^>]{1,4096}>/gi)){
       const tag=match[0],href=attribute(tag,'href')
       if(!href)continue
       let page
       try{page=source(new URL(href,u).href)}catch{continue}
       if(!page||page.origin!==u.origin||page.pathname==='/'||titles.has(page.href))continue
+      // The movie index uses single slugs, just like category and menu links.
+      if(u.origin===guard){
+        if(moviesOnly){
+          if(!guardMovie(page)||!attribute(tag,'oldtitle')||!attribute(tag,'class')?.split(/\s+/).includes('ml-mask'))continue
+        }else if(!/^\/(?:serie|film|serie-tv)\//.test(page.pathname))continue
+      }
       let title=attribute(tag,'oldtitle')||attribute(tag,'data-title')||attribute(tag,'title')
       if(!title&&u.hostname==='eurostream.buzz')continue
       title ||= page.pathname.split('/').filter(Boolean).pop().replace(/^\d+-|\.html$/g,'').replace(/-streaming$/,'').replaceAll('-',' ')
@@ -48,7 +64,7 @@ export function inspect(html,u){
   try{
     movies=publicPage(html,u.href).movies.filter(m=>/\.(mp4|webm|m3u8|ogv|mov|m4v)(?:[?#]|$)/i.test(m.url))
   }catch{ /* A title index can lack direct media. */ }
-  if(!titles.size&&!movies.length)return {issue:u.pathname==='/'?'Nessuna scheda leggibile nella pagina del canale.':'Questa scheda non espone un video diretto compatibile.'}
+  if(!titles.size&&!movies.length)return {issue:u.pathname==='/'||moviesOnly?'Nessuna scheda leggibile nella pagina del canale.':'Questa scheda non espone un video diretto compatibile.'}
   return {titles:[...titles.values()],movies}
 }
 // Match the exact public series title before resolving the same season and episode.
@@ -116,7 +132,10 @@ export async function staffPreview(data){
   const sites=[],other=[]
   for(const line of lines){
     const u=source(line)
-    if(u)sites.push(u.href)
+    if(u){
+      sites.push(u.href)
+      if(u.href===guard+'/')sites.push(movieIndex)
+    }
     else if(!/^https:\/\/streamingcommunityz\.promo\/?$/i.test(line))other.push(line)
     else sites.push(null)
   }
@@ -128,7 +147,7 @@ export async function staffPreview(data){
   for(let i=0;i<urls.length;i+=4){
     channels.push(...await Promise.all(urls.slice(i,i+4).map(async url=>{
       if(!url)return {host:'streamingcommunityz.promo',issue:'Escluso · dominio in vendita'}
-      const host=new URL(url).hostname
+      const host=new URL(url).hostname+(url===movieIndex?' · Film':'')
       try{return {host,url,...await readChannel(url)}}
       catch{return {host,url,issue:'Pagina non raggiungibile o reindirizzata.'}}
     })))

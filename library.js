@@ -220,7 +220,7 @@ async function startVideo(i,position=0){
 // A promo returned instead of a full episode is never played or added to history.
 function validDuration(i,seconds){
  const item=additions.get(i)
- if(!item?.episode||!item.pending&&!item.importedIDs?.has(item.episode))return true
+ if(!item?.pending&&!item?.importedIDs?.has(item?.episode))return true
  const minutes=Number(item.art?.episodes?.[item.episode]?.runtime)
  return Number.isFinite(seconds)&&seconds>(minutes>0?minutes*30:60)
 }
@@ -316,7 +316,7 @@ async function firstVideo(i,urls){
    }
    return
  }
- if(run===generation)playbackError(short?'La fonte ha restituito una clip troppo breve per questo episodio.':'Nessuna fonte ha fornito un video riproducibile.')
+ if(run===generation)playbackError(short?'La fonte ha restituito solo una clip.':'Nessuna fonte ha fornito un video riproducibile.')
 }
 document.addEventListener('error',e=>{
  const image=e.target

@@ -433,3 +433,79 @@ test('Imported channel episodes keep validated player paths and do not lose the 
  assert.deepEqual(movie.streams,[url,fragment,'https://host.example.org/video.mp4'])
  assert.throws(()=>parse(JSON.stringify([{title:'Pagina',url:'https://uqload.vc/e/abcdefghijkl?redirect=wrong'}])))
 })
+test('GuardaSeries uses independent indexes for movies and series across sync',async t=>{
+ const db=memory()
+ const root='https://guardoseries.autos/',index=root+'guarda-film-streaming-ita/'
+ const call=[]
+ let path='primo'
+ t.mock.method(globalThis,'fetch',async url=>{
+   call.push(url)
+   if(url===index)return new Response('<a href="/genere/" title="Genere">Genere</a>'+
+     '<a href="/wp-admin/" class="ml-mask" oldtitle="Admin"></a>'+
+     '<a href="/serie/altro/" class="ml-mask" oldtitle="Serie"></a>'+
+     '<a href="https://example.org/altro/" class="ml-mask" oldtitle="Altro"></a>'+
+     '<a href="/'+path+'/" class="ml-mask jt" oldtitle="Primo"><img data-original="/poster.jpg"></a>')
+   if(url===root+'serie/')return new Response('<a href="/serie/primo/" title="Primo"></a><a href="/azione/" title="Azione"></a>')
+   if(url===root+path+'/')return new Response('<video><source src="https://media.example.org/film.mp4"></video>')
+   throw Error('unexpected path')
+ })
+ const {channels}=await manage(db,'preview',{text:root+'\n'+index})
+ assert.deepEqual(channels.map(c=>c.titles.map(m=>m.page)),[[root+'serie/primo/'],[root+'primo/']])
+ assert.equal(channels[1].titles[0].poster,root+'poster.jpg')
+ const {id}=await manage(db,'save',{name:'Film',cards:channels[1].titles,auto:true})
+ await manage(db,'publish',{id,publish:true})
+ const [movie]=(await manage(db,'review',{id})).movies
+ assert.equal(movie.series,false)
+ call.length=0
+ path='primo-nuovo'
+ await manage(db,'sync',{id})
+ assert.deepEqual(call,[index])
+ const [after]=(await manage(db,'review',{id})).movies
+ assert.equal(after.playId,movie.playId)
+ assert.equal(after.page,root+path+'/')
+ const played=await app.fetch(new Request('https://example.org/media?id='+after.playId,
+   {method:'POST',headers:{Origin:'https://www.auratv.it'}}),{DB:db},{})
+ assert.deepEqual((await played.json()).streams,['https://media.example.org/film.mp4'])
+})
+test('Direct Link is opt-in, bound to a published file on Play and filters unsafe media',async t=>{
+ const db=memory()
+ const secret='private-test-value',code='abcdefghijkl'
+ const file='https://uqload.vc/e/'+code
+ const saved=await manage(db,'save',{name:'Film',movies:[{title:'Film',url:file}]})
+ const [movie]=(await manage(db,'review',{id:saved.id})).movies
+ const url='https://example.org/media?id='+movie.playId+'&file_code=aaaaaaaaaaaa&key_override=other'
+ const request=(method='POST',origin='https://www.auratv.it')=>app.fetch(new Request(url,{method,headers:{Origin:origin}}),{DB:db,UQLOAD_API_KEY:secret},{})
+ const hls='https://strm12.uqload.vc/hls/file/master.m3u8'
+ const mp4='https://strm12.uqload.vc/stream/file.mp4'
+ const bad=['http://strm12.uqload.vc/file.mp4','https://uqload.vc.example.org/file.mp4',
+   'https://other.example.org/video.mp4',mp4+'?key=x',mp4+'?ref='+secret,mp4+'#abc',mp4.replace('/stream/','/taunt/promo/')]
+ let result={hls_direct:hls,file_length:'3525',versions:[...bad,mp4].map(url=>({url}))}
+ const calls=[]
+ t.mock.method(globalThis,'fetch',async (u,opts)=>{
+   if(u===file)return new Response('<html></html>')
+   calls.push({url:new URL(u),options:opts})
+   return Response.json({status:200,msg:secret,result})
+ })
+ assert.equal((await request()).status,404)
+ await manage(db,'publish',{id:saved.id,publish:true})
+ assert.equal((await request('POST','https://example.org')).status,403)
+ assert.deepEqual((await (await request('GET')).json()).streams,[])
+ assert.equal(calls.length,0)
+ const r=await request()
+ assert.equal(r.headers.get('Cache-Control'),'no-store')
+ const data=await r.json()
+ assert.deepEqual(data.streams,[hls,mp4])
+ assert.ok(!JSON.stringify(data).includes(secret))
+ assert.equal(calls.length,1)
+ const {url:endpoint,options}=calls[0]
+ assert.equal(endpoint.origin+endpoint.pathname,'https://uqload.vc/api/file/direct_link')
+ assert.deepEqual(Object.fromEntries(endpoint.searchParams),{key:secret,file_code:code,hls:'1'})
+ assert.equal(options.redirect,'error')
+ assert.equal(options.cache,'no-store')
+ result={file_length:30,hls_direct:hls}
+ assert.equal((await (await request()).json()).playbackStatus,'preview')
+ result={file_length:3525,hls_direct:bad.at(-1)}
+ assert.equal((await (await request()).json()).playbackStatus,'preview')
+ result={versions:[{url:mp4+'?ref='+secret}]}
+ assert.deepEqual((await (await request()).json()).streams,[])
+})

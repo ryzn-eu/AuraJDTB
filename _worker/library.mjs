@@ -1,5 +1,5 @@
 import {web} from './catalog.mjs'
-import {source,readChannel,alternateSeries,euroSeries} from './sites.mjs'
+import {source,readChannel,alternateSeries,euroSeries,channelRoot} from './sites.mjs'
 import {combine,plain} from './metadata.mjs'
 import {resolveAll} from './episodes.mjs'
 import {browserPlayer,videoURL} from '../players.mjs'
@@ -103,7 +103,7 @@ export function webCards(cards){
   const used=new Set(),movies=[]
   for(const entry of cards){
     const page=source(entry?.page),title=plain(entry?.title)
-    if(!page||page.pathname==='/'||!title||used.has(page.href))continue
+    if(!page||page.pathname==='/'||page.pathname==='/guarda-film-streaming-ita/'||!title||used.has(page.href))continue
     used.add(page.href)
     const poster=web(entry.poster)
     movies.push({kind:'film',pending:true,title,page:page.href,poster,year:'',genre:'Videoteca',
@@ -121,7 +121,7 @@ export async function renewWeb(roots,old){
   if(!fresh.size)throw Error('Canali non disponibili.')
   const failed=updates.filter(r=>r.status==='rejected').length
   const prior=new Map(old.filter(m=>m.page).map(m=>[m.page,m]))
-  const key=m=>new URL(m.page).origin+'|'+plain(m.title).normalize('NFKC').toLowerCase().replace(/’/g,"'")
+  const key=m=>channelRoot(m.page)+'|'+plain(m.title).normalize('NFKC').toLowerCase().replace(/’/g,"'")
   const byName=new Map()
   for(const entry of prior.values()){
     const k=key(entry)
