@@ -150,8 +150,10 @@ function updateInfo(i,data){
 }
 function seasonEpisode(i,num){
  const m=additions.get(i)
+ if(m.ready&&!m.series)return ''
  const recent=m.episode||historyTV[filmKey(i)]?.episode
- const labels=m.labels||[]
+ const verified=m.ready&&m.series?homeEpisodes(m):[]
+ const labels=verified.length?verified:m.labels||[]
  if(recent&&(!num||episodeSeason(recent)===num)&&(!labels.length||labels.includes(recent)))return recent
  const available=labels.filter(key=>!num||episodeSeason(key)===num)
  return available.find(key=>episodeNo(key)>0)||available[0]||m.firstEpisode||''
@@ -239,7 +241,8 @@ function paintStory(){
  const state=sheetState
  if(!state)return
  const {i}=state,m=additions.get(i)
- const labels=m.labels||[]
+ const verified=m.ready&&m.series?homeEpisodes(m):[]
+ const labels=verified.length?verified:m.labels||[]
  const seasons=[...new Set(labels.map(episodeSeason))]
  if(!seasons.includes(state.season))state.season=episodeSeason(seasonEpisode(i))||seasons[0]
  const selected=seasonEpisode(i,state.season)

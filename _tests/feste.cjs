@@ -89,7 +89,7 @@ async function test(browser,mode){
          assert.ok(await p.locator('.trending-row [data-film]').count()>=15)
          assert.ok(await p.evaluate(()=>[...document.querySelectorAll('.holiday-row [data-film],.trending-row [data-film]')].every(b=>readyFilm(+b.dataset.film))))
          console.log('trend',await p.locator('.trending-row .rank').count(),'season',await p.locator('.holiday-row [data-film]').count())
-       }else assert.equal(await p.locator('.holiday-row [data-film]').count(),6)
+       }else assert.equal(await p.locator('.holiday-row [data-film]').count(),5) // The sixth film is featured in the hero.
        for(const [width,height] of [[1440,940],[1024,768],[820,960],[691,800],[390,844],[320,640]]){
          await p.setViewportSize({width,height})
          const overflow=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth)

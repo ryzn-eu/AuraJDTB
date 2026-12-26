@@ -38,10 +38,31 @@ const stationLogos=new Map(Object.entries({
 }))
 const additions=new Map()
 let trends=[]
+// A catalogue card, an external offer or a successful detail lookup does not
+// prove playback. Use the same URL validators as movieLinks, without probing
+// thousands of pages when Home opens.
+let homeFormats
+function homeEntry(m,key){
+ const entry=m?.ready?.[key]
+ if(!homeFormats||!entry||m.station||m.child||m.comingSoon||m.noPlayer||m.failedKeys?.has(key))return false
+ if(entry.mode==='direct')return !!homeFormats.videoURL(entry.url)
+ return entry.mode==='inline'&&m.verifiedInline===true&&!!homeFormats.embeddedFilm(entry.url)
+}
 function readyFilm(i){
- const m=additions.get(i),entry=m?.ready?.['']
- return !!entry&&!m.series&&!m.child&&!m.noPlayer&&!!entry.url&&
-   (entry.mode==='direct'||entry.mode==='inline'&&m.verifiedInline===true)
+ const m=additions.get(i)
+ return !m?.series&&homeEntry(m,'')
+}
+function homeEpisodes(m){
+ return Object.keys(m.ready||{}).filter(k=>/^S\d{1,3} E\d{1,4}$/.test(k)&&homeEntry(m,k)).sort(inOrder)
+}
+function homeAvailable(i,resume=false){
+ const m=additions.get(i)
+ if(!m?.ready||films[i][3]!=='Film')return false
+ const saved=resume&&historyTV[filmKey(i)]
+ if(resume&&!saved)return false
+ if(!m.series)return !saved?.episode&&readyFilm(i)
+ const episodes=homeEpisodes(m)
+ return resume?episodes.includes(saved.episode):episodes.length>0
 }
 function rankedFilms(){
  const ids=new Map(values.filter(i=>films[i][3]==='Film').map(i=>[additions.get(i).playId,i]))
@@ -72,7 +93,7 @@ function includeFilms(data){
  const seen=new Set()
  for(const row of data){
   if(!row||row.directory||typeof row.title!=='string')continue
-  const pending=row.kind==='film'&&row.pending===true&&!!row.playId
+  const pending=row.kind==='film'&&(row.pending===true||!!row.ready)&&!!row.playId
   const key=pending?'catalog:'+row.playId:row.url
   if(!pending&&!row.url?.startsWith('https://')||seen.has(key))continue
   seen.add(key)
@@ -116,7 +137,10 @@ function includeFilms(data){
    target.imported.set(episode,[...new Set([...(target.imported.get(episode)||[]),...files[i]])])
    if(parent!==i)additions.get(i).child=true
  }
- const movies=values.filter(i=>films[i][3]==='Film'&&!additions.get(i).child)
+ selectFeatures()
+}
+function selectFeatures(){
+ const movies=values.filter(i=>homeAvailable(i))
  const visuals=movies.filter(i=>additions.get(i).wide).sort((a,b)=>Number(additions.get(b).seriesID===36672)-Number(additions.get(a).seriesID===36672))
  const selected=[...new Set([...visuals,...rankedFilms(),...movies])].sort((a,b)=>Number(!!historyTV[filmKey(a)])-Number(!!historyTV[filmKey(b)])).slice(0,4)
  feature.splice(0,feature.length,...(selected.length?selected:[-1]))
@@ -201,6 +225,9 @@ async function syncFilms(){
  try{
   const [stations,remote]=await Promise.all([nationalList(),requestService(service+'/films',{signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null).catch(()=>null)])
   if(Array.isArray(remote?.films)){
+    if(!homeFormats&&remote.films.some(m=>m.ready)){
+      try{homeFormats=await import('./players.mjs?v=43')}catch{lastCheck=0}
+    }
     staffFilms=remote.films.filter(f=>f.kind!=='film'||Object.keys(f.ready||{}).length)
     trends=remote.trending||[]
     const version=remote.archive?.version||0

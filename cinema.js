@@ -115,7 +115,7 @@ function upcomingShelf(){
 }
 function shelves(){
  collections=[]
- const all=values.filter(i=>films[i][3]==='Film'&&!additions.get(i).child)
+ const all=values.filter(i=>homeAvailable(i))
  const key=i=>fold(films[i][0]).replace(/[^a-z0-9]/g,'')||filmKey(i)
  const seen=new Set(),artwork=new Set()
  const artKey=i=>{
@@ -148,7 +148,7 @@ function shelves(){
    const arrows=kind==='rank'&&list.length>6?'<button class="rank-arrow" data-step="-1" aria-label="Film precedenti">'+icon('left')+'</button><button class="rank-arrow" data-step="1" aria-label="Film successivi">'+icon('right')+'</button>':''
    return '<section class="rail'+(kind==='festive'?' holiday-row':kind==='rank'?' trending-row':'')+'"><div class="head"><h2>'+(iconName?icon(iconName):'')+escapeTV(name)+'</h2>'+arrows+'<button data-collection="'+group+'">Vedi tutti '+icon('arrow')+'</button></div><div class="row '+(kind==='resume'?'':'posters')+'">'+cards+'</div></section>'
  }
- const resume=all.filter(i=>historyTV[filmKey(i)]).sort((a,b)=>historyTV[filmKey(b)].date-historyTV[filmKey(a)].date)
+ const resume=all.filter(i=>homeAvailable(i,true)).sort((a,b)=>historyTV[filmKey(b)].date-historyTV[filmKey(a)].date)
  let html=take('Continua a guardare',resume,'resume',4)
  const movies=all.filter(i=>!isShow(i))
  let holidayRow=''
@@ -163,7 +163,6 @@ function shelves(){
  html+=holidayRow
  html+=take('Ultimi arrivi',fresh.length?fresh.slice(0,120):all)
  html+=take('Serie TV',all.filter(isShow))
- html+=upcomingShelf()
  const rated=movies.filter(i=>additions.get(i).score).sort((a,b)=>additions.get(b).score-additions.get(a).score)
  if(rated.length)html+=take('I più votati su TMDb',rated.slice(0,100),'rated')
  const byYear=movies.filter(i=>additions.get(i).poster&&Number(films[i][1])>0)
@@ -198,11 +197,8 @@ function render(){
  $('#filters').hidden=home
  if(home){
    featureView()
-   const soonOffset=catalog.querySelector('.upcoming .row')?.scrollLeft
    const offset=catalog.querySelector('.trending-row:not(.upcoming) .row')?.scrollLeft
    catalog.innerHTML=shelves()
-   const soon=catalog.querySelector('.upcoming .row')
-   if(soon&&soonOffset)soon.scrollLeft=soonOffset
    const row=catalog.querySelector('.trending-row:not(.upcoming) .row')
    if(row&&offset)row.scrollLeft=offset
    return
@@ -215,7 +211,7 @@ function render(){
  const data=(view==='La mia lista'?[...values,...upcomingIDs]:values).filter(i=>{
    const item=additions.get(i)
    if(item.child)return false
-   if(group)return position.has(filmKey(i))
+   if(group)return position.has(filmKey(i))&&homeAvailable(i,collectionKeys.kind==='resume')
    if(view==='Cerca')return true
    if(view==='La mia lista')return fav.includes(filmKey(i))
    if(view==='Avvisi')return !!alerts[filmKey(i)]
@@ -236,6 +232,7 @@ function render(){
  const card=group&&collectionKeys.kind==='resume'?keep:tile
  catalog.innerHTML=ids.length?'<div class="grid">'+ids.slice(0,maxItems).map(card).join('')+'</div>'+(ids.length>maxItems?'<button class="btn" id="moreFilms">Mostra altri</button>':''):
   '<div class="empty"><p class="soft">'+empty+'</p><button class="btn" data-nav="Home">Torna alla Home</button></div>'
+ if(view==='Film'&&!category&&!q)catalog.insertAdjacentHTML('beforeend',upcomingShelf())
 }
 function navigate(name){
  for(const dialog of document.querySelectorAll('dialog[open]'))hide(dialog)
@@ -255,6 +252,12 @@ function hide(dialog){
 }
 let playbackTicket=0,playbackController,playSession
 function playbackError(message){
+ const item=additions.get(playing)
+ if(item?.ready){
+   item.failedKeys??=new Set()
+   item.failedKeys.add(item.episode||'')
+   selectFeatures()
+ }
  revealControls()
  stopVideo()
  v.pause()
@@ -355,7 +358,10 @@ function bindVideo(){
  video.addEventListener('playing',()=>{
    if(video===v)revealControls()
    const id=additions.get(playing)?.playId
-   if(video!==v||!id||!validDuration(playing,video.duration)||played.has(id)||isTV(playing)||isRadio(playing)||!video.videoWidth)return
+   if(video!==v||!id||!validDuration(playing,video.duration)||isTV(playing)||isRadio(playing)||!video.videoWidth)return
+   const item=additions.get(playing)
+   if(item.failedKeys?.delete(item.episode||''))selectFeatures()
+   if(played.has(id))return
    played.add(id)
    requestService(service+'/play?id='+encodeURIComponent(id),{method:'POST',credentials:'omit',keepalive:true}).catch(()=>played.delete(id))
  })
