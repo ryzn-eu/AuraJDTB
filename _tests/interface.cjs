@@ -75,6 +75,19 @@ const channel='https://beamstream.gg/76639a48-3792-464d-b309-66497d7ccd54'
   await p.click('#find')
   await p.locator('#query').fill('Regista')
   assert.equal(await p.locator('.tile').count(),1)
+  const updated=await p.evaluate(()=>{
+    const title='Yellowjackets',playId=posterIndex[title].poster.split('/').pop().split('.')[0]
+    const before=values.length
+    const original={kind:'film',title,pending:true,playId,poster:posterIndex[title].sourcePoster}
+    includeFilms([original])
+    const first=additions.get(before)
+    includeFilms([{...original,poster:'https://image.tmdb.org/t/p/w185/next.jpg'}])
+    const second=additions.get(before+1)
+    return {first:first.poster,second:second.poster,same:first.id===second.id}
+  })
+  assert.ok(updated.same)
+  assert.match(updated.first,/^assets\/posters\//)
+  assert.match(updated.second,/\/cover\?id=.+&v=next.jpg$/)
   assert.deepEqual(issues,[])
   console.log('Manifest overrides, updates, offline recovery, gamepad, keyboard and list OK')
  }finally{await b.close()}

@@ -77,12 +77,13 @@ function includeFilms(data){
   const seriesID=Number(info.link?.split('/')[4])||0
   const wide=seriesID===36672?'assets/series/36672/bg9.jpg':localArt.has(seriesID)?'assets/series/'+seriesID+'.jpg':''
   const poster=typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:''
-  const cached=info.poster?.includes(row.playId)?info.poster:''
-  const proxy=row.playId&&poster&&/^https:\/\/(eurostream\.buzz|image\.tmdb\.org|guardoseries\.autos)\//.test(poster)?service+'/cover?id='+row.playId:''
+  // A new source cover must supersede the bundled copy, even when the play ID stays the same.
+  const cached=info.poster?.includes(row.playId)&&(!poster||poster===info.sourcePoster)?info.poster:''
+  const proxy=row.playId&&poster&&/^https:\/\/(eurostream\.buzz|image\.tmdb\.org|guardoseries\.autos)\//.test(poster)?service+'/cover?id='+row.playId+'&v='+encodeURIComponent(poster.split('/').pop().split('?')[0]):''
   additions.set(i,{...row,genres,rating:info.rating,link:info.link,seriesID,series:!!(row.series||seriesID||row.seasons||/ · \d+x\d+$/.test(title)),
     station:tv||radio,logo:(tv||radio)&&!poster?stationLogos.get(row.title):null,
     hue:Array.from(row.title).reduce((a,c)=>a+c.charCodeAt(0)*7,0)%360,pending,id:'video:'+key,
-    wide,poster:cached||proxy||poster||info.poster||'',fallback:poster||info.poster||''})
+    wide,poster:cached||proxy||poster||info.poster||'',fallback:cached?poster:(info.poster||poster)})
   films.push([title,tv?'':row.year||'',row.director||'',radio?'Radio':tv?'TV':'Film',genres[0]||(tv?'Canale TV':radio?'Radio':row.series?'Serie TV':'Film')])
   files.push([...new Set([row.url,...(Array.isArray(row.streams)?row.streams:[])])].filter(url=>typeof url==='string'&&url.startsWith('https://')))
   values.push(i)
