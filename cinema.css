@@ -428,7 +428,4 @@ button.tile{min-width:0}
 }
 @media(max-width:690px){.trending-row .rank-arrow{display:none}}
 
-.upcoming .tile{position:relative;cursor:default;overflow:hidden}
-.upcoming .soon-title{position:absolute;inset:0;display:grid;place-items:center;padding:1em;text-align:center;background:#211e36;overflow-wrap:anywhere}
-.upcoming .cover img{position:absolute;inset:0}
-.upcoming .soon-badge{position:absolute;bottom:.65em;left:.65em;background:#100e20ed;color:#fff;border:1px solid #ffffff36;border-radius:2em;padding:.35em .72em;font-size:clamp(10px,.85vw,14px);font-weight:600}
+.poster .soon-badge{position:absolute;bottom:.65em;left:.65em;background:#100e20ed;color:#fff;border:1px solid #ffffff36;border-radius:2em;padding:.35em .72em;font-size:clamp(10px,.85vw,14px);font-weight:600}

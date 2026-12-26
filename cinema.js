@@ -96,7 +96,7 @@ function portrait(i){
 }
 function tile(i){
  if(isTV(i)||isRadio(i))return stationTile(i)
- return '<button class="tile" data-film="'+i+'"><span class="poster">'+portrait(i)+'</span><strong>'+escapeTV(films[i][0])+'</strong></button>'
+ return '<button class="tile" data-film="'+i+'"><span class="poster">'+portrait(i)+(additions.get(i).comingSoon?'<span class="soon-badge">Coming Soon</span>':'')+'</span><strong>'+escapeTV(films[i][0])+'</strong></button>'
 }
 function keep(i){
  const item=additions.get(i),h=historyTV[filmKey(i)]
@@ -107,13 +107,9 @@ function keep(i){
   '<span class="cap"><span class="bubble">'+icon('play')+'</span><span><strong>'+escapeTV(films[i][0])+'</strong><small>'+escapeTV(time)+'</small></span></span><span class="bar"><i style="width:'+Math.min(100,h.p*100)+'%"></i></span></button>'
 }
 function upcomingShelf(){
- const items=upcomingTitles()
+ const items=upcomingIDs.filter(i=>additions.get(i).poster&&!additions.get(i).coverFailed).slice(0,60)
  if(!items.length)return ''
- const cards=items.map(({title,poster})=>{
-   const name=escapeTV(displayTitle(title))
-   const image=poster?.startsWith('https://')?'<img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" src="'+escapeTV(poster)+'">':''
-   return '<div class="tile poster" title="'+name+'"><span class="cover"><span class="soon-title">'+name+'</span>'+image+'</span><span class="soon-badge">Coming Soon</span></div>'
- }).join('')
+ const cards=items.map(i=>'<button type="button" class="tile poster" data-film="'+i+'" aria-label="'+escapeTV(films[i][0])+' · Coming Soon">'+portrait(i)+'<span class="soon-badge">Coming Soon</span></button>').join('')
  const arrows=[-1,1].map(n=>'<button class="rank-arrow" data-step="'+n+'" aria-label="'+(n<0?'Titoli precedenti':'Titoli successivi')+'">'+icon(n<0?'left':'right')+'</button>').join('')
  return '<section class="rail trending-row upcoming"><div class="head"><h2>Coming Soon</h2>'+(items.length>6?arrows:'')+'</div><div class="row posters" tabindex="0">'+cards+'</div></section>'
 }
@@ -196,9 +192,12 @@ function render(){
  $('#filters').hidden=home
  if(home){
    featureView()
-   const offset=catalog.querySelector('.trending-row .row')?.scrollLeft
+   const soonOffset=catalog.querySelector('.upcoming .row')?.scrollLeft
+   const offset=catalog.querySelector('.trending-row:not(.upcoming) .row')?.scrollLeft
    catalog.innerHTML=shelves()
-   const row=catalog.querySelector('.trending-row .row')
+   const soon=catalog.querySelector('.upcoming .row')
+   if(soon&&soonOffset)soon.scrollLeft=soonOffset
+   const row=catalog.querySelector('.trending-row:not(.upcoming) .row')
    if(row&&offset)row.scrollLeft=offset
    return
  }
@@ -207,7 +206,7 @@ function render(){
  const name=group?collectionKeys.name:({TV:'Canali TV',Film:'Film',Avvisi:'I miei avvisi'})[view]||view
  $('#pageHeading').textContent=name
  const position=group?new Map(collectionKeys.keys.map((id,n)=>[id,n])):null
- const data=values.filter(i=>{
+ const data=(view==='La mia lista'?[...values,...upcomingIDs]:values).filter(i=>{
    const item=additions.get(i)
    if(item.child)return false
    if(group)return position.has(filmKey(i))
@@ -304,7 +303,7 @@ window.addEventListener('pageshow',e=>{
 })
 async function openFilm(i,key){
  const item=additions.get(i)
- if(!item)return
+ if(!item||item.comingSoon)return
  playbackController?.abort()
  playbackController=new AbortController()
  const session=playSession={signal:playbackController.signal,failures:[]}
@@ -363,6 +362,7 @@ function bindVideo(){
    if(video!==v||playing<0||!validDuration(playing,video.duration))return
    delete historyTV[filmKey(playing)]
    write('history',historyTV)
+
  }
 }
 bindVideo()

@@ -92,32 +92,14 @@ function heroHTML(i,sheet=false,episode=''){
    (sheet?'':'<div class="over">'+icon('spark')+'In primo piano</div>')+
    (logo?pictureTag(seriesRoot+'bg3.jpg','wordmark','',title):'<h1 class="storyTitle">'+escapeTV(title)+'</h1>')+
    '<div class="meta">'+meta+'</div>'+(summary?'<p class="syn">'+escapeTV(summary)+'</p>':'')+credits+
-   '<div class="action" '+(sheet?'id="episodeBox"':'')+'>'+(m.noPlayer?'<span role="status">Player non disponibile per questo film</span>':'<button class="btn hot primary" data-start="'+i+'" data-key="'+escapeTV(episode)+'">'+icon('play')+'Riproduci'+
+   '<div class="action" '+(sheet?'id="episodeBox"':'')+'>'+(m.comingSoon?'<span class="btn" role="status">Coming Soon</span>':m.noPlayer?'<span role="status">Player non disponibile per questo film</span>':'<button class="btn hot primary" data-start="'+i+'" data-key="'+escapeTV(episode)+'">'+icon('play')+'Riproduci'+
    (sheet&&episode?'<small>'+escapeTV(episode)+'</small>':'')+'</button>')+
-   (sheet?'':'<button class="btn" data-film="'+i+'">'+icon('info')+'Dettagli</button>')+saveButton(i)+(sheet&&m.pending&&isShow(i)?saveButton(i,true):'')+'</div></div>'+
+   (sheet?'':'<button class="btn" data-film="'+i+'">'+icon('info')+'Dettagli</button>')+saveButton(i)+(sheet&&!m.comingSoon&&m.pending&&isShow(i)?saveButton(i,true):'')+'</div></div>'+
    (sheet?'':'<div class="slides" id="dots"'+(feature.length<2?' hidden':'')+'>'+feature.map((n,k)=>'<button data-slide="'+k+'" class="'+(k===slide?'active':'')+'" aria-pressed="'+(k===slide)+'" aria-label="'+escapeTV(films[n][0])+'"></button>').join('')+'</div>')+'</div>'
 }
 let sheetState,episodeObserver
 function titleData(i,signal){
  const m=additions.get(i)
- if(m.ready)return Promise.resolve({episodes:Object.keys(m.ready).filter(Boolean).sort(inOrder)})
- if(m.archivePost){
-   if(m.archiveResult&&Date.now()-m.requested<120000)return Promise.resolve(m.archiveResult)
-   if(!m.request||m.requestSignal?.aborted){
-     m.requestSignal=signal
-     m.requested=Date.now()
-     m.request=requestService(service+'/archive?post='+m.archivePost,{signal}).then(async res=>{
-       if(!res.ok)throw Error('archive')
-       const result=await res.json()
-       if(m.requestSignal===signal){
-         m.archiveResult=result
-         m.noPlayer=!m.ready?.['']&&!result.inline
-       }
-       return result
-     }).finally(()=>{if(m.requestSignal===signal)m.request=null})
-   }
-   return m.request
- }
  if(m.ready)return Promise.resolve({episodes:Object.keys(m.ready).filter(Boolean).sort(inOrder)})
  if(!m.pending||m.grouped)return Promise.resolve({streams:m.originalLinks||files[i]})
  if(!m.request||m.requestSignal?.aborted||Date.now()-m.requested>120000){
@@ -162,11 +144,12 @@ function seasonEpisode(i,num){
 function showStory(i){
  const item=additions.get(i)
  if(!item||item.station)return
- const state=sheetState={i,tab:'',season:0,loading:true,controller:new AbortController()}
+ const state=sheetState={i,tab:'',season:0,loading:!item.comingSoon,controller:new AbortController()}
  story.setAttribute('aria-label',films[i][0])
  if(alerts[filmKey(i)]?.unread){alerts[filmKey(i)].unread=false;checkAlerts()}
  paintStory()
  show(story)
+ if(item.comingSoon)return
  const active=()=>state===sheetState&&story.open
  titleData(i,state.controller.signal).then(data=>{
    if(!active())return
@@ -282,10 +265,6 @@ async function movieLinks(i,requested,signal,session){
  const item=additions.get(i)
  const key=requested||seasonEpisode(i)
  let entry=item.ready?.[key]
- if(!entry&&item.archivePost&&!key){
-   const data=await titleData(i,signal)
-   if(data.inline)entry={mode:'inline',url:data.inline}
- }
  const result={urls:[],key,result:{}}
  if(!entry)return result
  const {videoURL,embeddedFilm}=await import('./players.mjs?v=43')

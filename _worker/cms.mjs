@@ -199,7 +199,7 @@ async function catalog(db,ctx,viewer){
     [...scores.keys()].sort((a,b)=>scores.get(b)-scores.get(a))
   const available=new Set(listing.map(m=>m.playId))
   const comingSoon=viewer?films.filter(m=>m.kind==='film'&&m.playId&&!available.has(m.playId))
-    .map(({title,year,poster,series})=>({title,year,poster,series})):undefined
+    .map(({playId,title,year,poster,series,description,director,cast,duration,score,genres,backdrop})=>({playId,title,year,poster,series,description,director,cast,duration,score,genres,backdrop})):undefined
   return Response.json({films:listing,trending,comingSoon,...(index?{archive:index}:{})},{headers:cors})
 }
 export async function manage(db,route,data,options={}){

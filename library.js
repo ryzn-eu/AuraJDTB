@@ -67,6 +67,7 @@ const service='https://aura-tv-cms.dev-ryzn.workers.dev'
 const requestService=(url,options)=>window.auraSession.api(url,options)
 const localArt=new Set([32158,34685,39065,41632,48945,50701,67,75025,77060,78665])
 const fold=text=>String(text).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[’‘]/g,"'").toLowerCase().trim()
+const upcomingIDs=[]
 function includeFilms(data){
  const seen=new Set()
  for(const row of data){
@@ -92,7 +93,8 @@ function includeFilms(data){
     wide,poster:cached||proxy||poster||info.poster||'',fallback:cached?poster:(info.poster||poster)})
   films.push([title,tv?'':row.year||'',row.director||'',radio?'Radio':tv?'TV':'Film',genres[0]||(tv?'Canale TV':radio?'Radio':row.series?'Serie TV':'Film')])
   files.push([...new Set([row.url,...(Array.isArray(row.streams)?row.streams:[])])].filter(url=>typeof url==='string'&&url.startsWith('https://')))
-  values.push(i)
+  if(row.comingSoon)upcomingIDs.push(i)
+  else values.push(i)
  }
  const identity=(i,title)=>[fold(title),films[i][1],additions.get(i).language||'UNKNOWN'].join('|')
  const titles=new Map(values.filter(i=>!additions.get(i).archivePost&&films[i][3]==='Film').map(i=>[identity(i,films[i][0]),i]))
@@ -144,10 +146,10 @@ function upcomingTitles(){
  const rows=[]
  for(const m of [...comingSoon,...archiveRows]){
    const key=identity(m)
-   if(seen.has(key))continue
+   if(seen.has(key)||(!m.poster&&!Object.hasOwn(posterIndex,displayTitle(m.title))))continue
    seen.add(key)
-   rows.push(m)
-   if(rows.length===60)break
+   rows.push({...m,kind:"film",pending:true,playId:m.playId||"soon-"+key,comingSoon:true,noPlayer:true})
+
  }
  return rows
 }
@@ -158,7 +160,8 @@ function renderLibrary(stations){
  const previous=additions.get(feature[slide])?.playId
  additions.clear()
  films.length=values.length=files.length=0
- includeFilms([...staffFilms,...stations])
+ upcomingIDs.length=0
+ includeFilms([...staffFilms,...stations,...upcomingTitles()])
  if(previous)slide=Math.max(0,feature.findIndex(i=>additions.get(i)?.playId===previous))
  checkAlerts()
  lastCatalog=version
@@ -183,7 +186,7 @@ async function syncFilms(){
         const r=await requestService(service+'/archive',{signal:AbortSignal.timeout(12000)})
         if(r.ok){
           const {cards}=await r.json()
-          archiveRows=cards.map(([,title,year,file])=>({title,year,poster:file?'https://image.tmdb.org/t/p/w500/'+file:''}))
+          archiveRows=cards.map(([post,title,year,file,genres,score])=>({archivePost:post,playId:'gp-'+post,title,year,genres,score,poster:file?'https://image.tmdb.org/t/p/w500/'+file:''}))
           archiveVersion=version
         }
       }catch{lastCheck=0}
@@ -361,6 +364,19 @@ async function firstVideo(i,session){
 }
 document.addEventListener('error',e=>{
  const image=e.target
+ if(image.matches?.('.upcoming .poster img')){
+   const tile=image.closest('[data-film]'),m=additions.get(Number(tile.dataset.film))
+   if(m?.fallback&&image.getAttribute('src')!==m.fallback){
+     m.poster=m.fallback
+     image.src=m.poster
+   }else{
+     if(m)m.coverFailed=true
+     const rail=tile.closest('.rail')
+     tile.remove()
+     if(!rail.querySelector('.poster'))rail.remove()
+   }
+   return
+ }
  if(image.matches?.('.programme'))image.remove()
  else if(image.matches?.('img[data-fallback]')){
    const fallback=image.dataset.fallback
