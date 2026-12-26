@@ -37,3 +37,11 @@ CREATE TABLE IF NOT EXISTS video_ready (
 CREATE TABLE IF NOT EXISTS video_queue (
   play_id TEXT PRIMARY KEY, touched INTEGER NOT NULL, cursor INTEGER NOT NULL DEFAULT 0
 );
+
+-- Shared index for the published GuardaPlay root. Staff lists keep their own IDs.
+CREATE TABLE IF NOT EXISTS gp_movies (
+  post INTEGER PRIMARY KEY, slug TEXT NOT NULL, card TEXT NOT NULL, changed INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS gp_scan (
+  num INTEGER PRIMARY KEY, total INTEGER NOT NULL, checked INTEGER NOT NULL
+);

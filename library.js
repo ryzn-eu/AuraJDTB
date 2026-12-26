@@ -60,7 +60,6 @@ function displayTitle(title){
 }
 const service='https://aura-tv-cms.dev-ryzn.workers.dev'
 const requestService=(url,options)=>window.auraSession.api(url,options)
-const webkitPlayer=/Apple/.test(navigator.vendor)&&!/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)
 const localArt=new Set([32158,34685,39065,41632,48945,50701,67,75025,77060,78665])
 const fold=text=>String(text).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[’‘]/g,"'").toLowerCase().trim()
 function includeFilms(data){
@@ -73,15 +72,15 @@ function includeFilms(data){
   seen.add(key)
   const i=films.length,tv=row.kind==='tv',radio=row.kind==='radio'
   const title=displayTitle(row.title)
-  const info=!tv&&!radio&&Object.hasOwn(posterIndex,title)?posterIndex[title]:{}
-  const genreNames={'Sci-Fi & Fantasy':'Fantascienza e fantasy','Action & Adventure':'Azione e avventura','War & Politics':'Guerra e politica',Comedy:'Commedia',Animation:'Animazione',Family:'Famiglia'}
+  const info=!row.archivePost&&!tv&&!radio&&Object.hasOwn(posterIndex,title)?posterIndex[title]:{}
+  const genreNames={'Televisione film':'Film TV',Romance:'Romantico','Sci-Fi & Fantasy':'Fantascienza e fantasy','Action & Adventure':'Azione e avventura','War & Politics':'Guerra e politica',Comedy:'Commedia',Animation:'Animazione',Family:'Famiglia'}
   const genres=[...new Set([...(row.genres||[]).map(g=>Object.hasOwn(genreNames,g)?genreNames[g]:g),...(row.genre&&!['Videoteca','Film'].includes(row.genre)?[row.genre]:[]),...info.genres||[]])]
   const seriesID=Number(info.link?.split('/')[4])||0
   const wide=seriesID===36672?'assets/series/36672/bg9.jpg':localArt.has(seriesID)?'assets/series/'+seriesID+'.jpg':''
   const poster=typeof row.poster==='string'&&row.poster.startsWith('https://')?row.poster:''
   // A new source cover must supersede the bundled copy, even when the play ID stays the same.
   const cached=info.poster?.includes(row.playId)&&(!poster||poster===info.sourcePoster)?info.poster:''
-  const proxy=row.playId&&poster&&/^https:\/\/(eurostream\.buzz|eurostreamings\.digital|image\.tmdb\.org|guardoseries\.autos|cdn\.streamingcommunityz\.prof|img\.(?:cine-blog01\.info|il-geniodellostreaming\.guru|animeworld\.ac|saturncdn\.net|guardaseriex\.fun|casa-cinema\.fun|filmsenzalimit\.uno))\//.test(poster)?service+'/cover?id='+row.playId+'&v='+encodeURIComponent(poster.split('/').pop().split('?')[0]):''
+  const proxy=!row.archivePost&&row.playId&&poster&&/^https:\/\/(eurostream\.buzz|eurostreamings\.digital|image\.tmdb\.org|guardoseries\.autos|cdn\.streamingcommunityz\.prof|img\.(?:cine-blog01\.info|il-geniodellostreaming\.guru|animeworld\.ac|saturncdn\.net|guardaseriex\.fun|casa-cinema\.fun|filmsenzalimit\.uno))\//.test(poster)?service+'/cover?id='+row.playId+'&v='+encodeURIComponent(poster.split('/').pop().split('?')[0]):''
   additions.set(i,{...row,genres,rating:info.rating,link:info.link,seriesID,series:!!(row.series||seriesID||row.seasons||/ · \d+x\d+$/.test(title)),
     station:tv||radio,logo:(tv||radio)&&!poster?stationLogos.get(row.title):null,
     hue:Array.from(row.title).reduce((a,c)=>a+c.charCodeAt(0)*7,0)%360,pending,id:'video:'+key,
@@ -91,7 +90,7 @@ function includeFilms(data){
   values.push(i)
  }
  const identity=(i,title)=>[fold(title),films[i][1],additions.get(i).language||'UNKNOWN'].join('|')
- const titles=new Map(values.filter(i=>films[i][3]==='Film').map(i=>[identity(i,films[i][0]),i]))
+ const titles=new Map(values.filter(i=>!additions.get(i).archivePost&&films[i][3]==='Film').map(i=>[identity(i,films[i][0]),i]))
  for(const i of values){
    const match=films[i][0].match(/^(.+?)\s*·\s*(\d+)x(\d+)$/i)
    if(!match||films[i][3]!=='Film')continue
@@ -133,32 +132,74 @@ async function nationalList(){
  return national
 }
 let lastCatalog='',staffFilms=[],checking=false,lastCheck=0
+let archiveRows=[],archiveVersion=0,archiveNext=null,archiveDone=false
+function joinArchive(){
+ const identity=m=>fold(m.title).replace(/\s*\(\d{4}\)$/,'')+'|'+(m.year||'')
+ const matches=new Map(staffFilms.filter(m=>m.kind==='film'&&!m.series).map(m=>[identity(m),m]))
+ const rows=[],merged=new Set()
+ for(const [post,title,year,file,genres,score] of archiveRows){
+   const poster=file?'https://image.tmdb.org/t/p/w500/'+file:''
+   const movie={title,year,poster,genres,score,kind:'film',pending:true,archivePost:post,playId:'gp-'+post}
+   const known=matches.get(identity(movie))
+   if(known&&!merged.has(known)){
+     merged.add(known)
+     rows.push({...known,archivePost:post,poster:poster||known.poster,genres:genres.length?genres:known.genres,score:score||known.score})
+   }else rows.push(movie)
+ }
+ return rows.concat(staffFilms.filter(m=>!merged.has(m)))
+}
+function renderLibrary(stations){
+ if(playing>=0||$('dialog[open]')){lastCheck=0;return}
+ const version=JSON.stringify([staffFilms,stations,trends,archiveVersion,archiveRows.length])
+ if(version===lastCatalog)return
+ const previous=additions.get(feature[slide])?.playId
+ additions.clear()
+ films.length=values.length=files.length=0
+ includeFilms([...joinArchive(),...stations])
+ if(previous)slide=Math.max(0,feature.findIndex(i=>additions.get(i)?.playId===previous))
+ checkAlerts()
+ lastCatalog=version
+ const focused=document.activeElement
+ render()
+ if(!focused.isConnected)($('#catalog .tile')||$('#spot .primary'))?.focus({preventScroll:true})
+}
 async function syncFilms(){
  if(checking||playing>=0||Date.now()-lastCheck<15000)return
  checking=true;lastCheck=Date.now()
  try{
-  const [stations,remote]=await Promise.all([nationalList(),requestService(service+'/films'+(webkitPlayer?'?browser=webkit':''),{credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7000)}).then(r=>r.ok?r.json():null).catch(()=>null)])
-  if(Array.isArray(remote?.films))staffFilms=remote.films.filter(f=>f.kind!=='film'||Object.keys(f.ready||{}).length)
-  if(playing>=0||$('dialog[open]')){lastCheck=0;return}
-  const library=[...staffFilms,...stations]
-  if(Array.isArray(remote?.trending))trends=remote.trending
-  const version=JSON.stringify([library,trends])
-  if(version===lastCatalog)return
-  const previous=additions.get(feature[slide])?.playId
-  additions.clear()
-  films.length=values.length=files.length=0
-  includeFilms(library)
-  if(previous)slide=Math.max(0,feature.findIndex(i=>additions.get(i)?.playId===previous))
-  checkAlerts()
-  lastCatalog=version
-  const focused=document.activeElement
-  render()
-  if(!focused.isConnected)($('#catalog .tile')||$('#spot .primary'))?.focus({preventScroll:true})
- }catch{/* Leave the local catalogue available when the network is down. */}
- finally{checking=false}
+  const [stations,remote]=await Promise.all([nationalList(),requestService(service+'/films',{signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null).catch(()=>null)])
+  if(Array.isArray(remote?.films)){
+    staffFilms=remote.films.filter(f=>f.kind!=='film'||Object.keys(f.ready||{}).length)
+    trends=remote.trending||[]
+    const version=remote.archive?.version||0
+    if(archiveVersion!==version){
+      archiveVersion=version
+      archiveRows=[]
+      archiveNext=null
+      archiveDone=false
+    }
+  }
+  if(archiveVersion&&!archiveDone){
+    // Show the newest batch first. Fetch only metadata in the background,
+    // resuming at the last successful cursor after a network interruption.
+    try{
+      do{
+        const r=await requestService(service+'/archive'+(archiveNext?'?before='+archiveNext:''),{signal:AbortSignal.timeout(12000)})
+        if(!r.ok)break
+        const {cards,next}=await r.json()
+        if(!Array.isArray(cards)||next&&(!Number.isSafeInteger(next)||next>=(archiveNext||Infinity)))break
+        archiveRows.push(...cards)
+        if(!archiveNext&&next)renderLibrary(stations)
+        archiveNext=next
+        archiveDone=!next
+      }while(archiveNext)
+    }catch{/* Keep the pages already received. */}
+  }
+  renderLibrary(stations)
+ }finally{checking=false}
 }
 let hlsPlayer,generation=0,startTimer,activeVideo
-const playerModule=()=>import('./stream-player.mjs?v=42')
+const playerModule=()=>import('./stream-player.mjs?v=43')
 function stopVideo(){
  generation++
  document.getElementById('inlineFilm')?.remove()
@@ -271,11 +312,6 @@ async function firstVideo(i,session){
    $('#status').textContent=''
    v.after(frame)
    signal.addEventListener('abort',()=>frame.remove(),{once:true})
-   return
- }
- if(!winner&&session.sameTab){
-   $('#status').textContent=''
-   location.assign(session.sameTab)
    return
  }
  if(!winner)return playbackError(session.noEpisode?'Non ci sono ancora episodi disponibili.':

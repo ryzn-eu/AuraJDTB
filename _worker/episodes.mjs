@@ -12,7 +12,7 @@ const unique=items=>[...new Set(items)]
 function absolute(raw,base){
   try{return new URL(raw.replace(/&(?:amp|#0*38);/gi,'&'),base).href}catch{return ''}
 }
-function frames(html,base){
+export function frames(html,base){
   const links=[]
   const markup=html.replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi,'')
   for(const [tag] of markup.matchAll(/<(?:iframe|a|div|button|li)\b[^>]{1,4096}>/gi)){

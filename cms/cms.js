@@ -42,8 +42,10 @@ function showDefaults(){
  get('included').hidden=kind==='film'
  get('builtins').textContent=builtins.filter(r=>r.kind===kind).map(r=>r.title).join(' · ')
 }
+let sharedArchive=null
 async function sources(){
  const data=await api('sources')
+ sharedArchive=data.archive
  allSources=data.sources
  drawSources()
 }
@@ -54,6 +56,7 @@ function drawSources(){
  const data={sources:allSources.filter(row=>(row.kind||'film')===get('kind').value)}
  const box=get('sources')
  box.replaceChildren()
+ if(get('kind').value==='film'&&sharedArchive?.count)box.append(element('p','Archivio condiviso GuardaPlay · '+sharedArchive.count.toLocaleString('it-IT')+' schede indicizzate. Il player viene controllato all’apertura della scheda.'))
  if(!data.sources.length)box.append(element('p','Non hai ancora importato liste.'))
  for(const row of data.sources){
    const item=document.createElement('article')

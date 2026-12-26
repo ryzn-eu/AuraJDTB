@@ -64,7 +64,7 @@ export async function access(db,user,code,now=Date.now(),read=record){
  return {allowed:true,until:expires}
 }
 
-const protectedRoutes=new Set(['/access','/films','/media','/play','/guide','/stations'])
+const protectedRoutes=new Set(['/access','/archive','/films','/media','/play','/guide','/stations'])
 export function protect(service,reply,identify=identity){
  return {
    scheduled:service.scheduled,
@@ -81,7 +81,7 @@ export function protect(service,reply,identify=identity){
        }
        const result=await access(env.DB,user,code)
        if(!result.allowed||route==='/access')return reply({...result,now:Date.now()},result.allowed?200:403)
-       const viewer={external:new URL(req.url).searchParams.get('browser')==='webkit'}
+       const viewer={external:false}
        return service.fetch(req,{...env,viewer},ctx)
      }catch{return reply({allowed:false,reason:'unavailable'},503)}
    }

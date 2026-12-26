@@ -110,12 +110,25 @@ function shelves(){
  collections=[]
  const all=values.filter(i=>films[i][3]==='Film'&&!additions.get(i).child)
  const key=i=>fold(films[i][0]).replace(/[^a-z0-9]/g,'')||filmKey(i)
- const seen=new Set(feature[slide]>=0?[key(feature[slide])]:[])
- const free=i=>!seen.has(key(i))
+ const seen=new Set(),artwork=new Set()
+ const artKey=i=>{
+   const m=additions.get(i)
+   const src=m.fallback||m.poster||''
+   return src.split('?')[0].split('/').pop()
+ }
+ const free=i=>!seen.has(key(i))&&(!artKey(i)||!artwork.has(artKey(i)))
+ const reserve=i=>{seen.add(key(i));if(artKey(i))artwork.add(artKey(i))}
+ if(feature[slide]>=0)reserve(feature[slide])
  const take=(name,ids,kind='',max=6)=>{
-   const list=ids.filter(i=>i!=null&&free(i)&&seen.add(key(i)))
+   const list=[]
+   for(const i of ids){
+     if(i==null||!free(i))continue
+     reserve(i)
+     list.push(i)
+     if(list.length===max)break
+   }
    if(!list.length)return ''
-   const group=collections.push({name,kind,keys:list.map(filmKey)})-1
+   const group=collections.push({name,kind,keys:ids.map(filmKey)})-1
    const iconName={resume:'clock',rank:'trend',rated:'star'}[kind]
    const cards=list.slice(0,max).map((i,n)=>kind==='resume'?keep(i):
     '<button class="tile poster" data-film="'+i+'" aria-label="'+escapeTV(films[i][0])+'">'+portrait(i)+
@@ -124,25 +137,22 @@ function shelves(){
  }
  const resume=all.filter(i=>historyTV[filmKey(i)]).sort((a,b)=>historyTV[filmKey(b)].date-historyTV[filmKey(a)].date)
  let html=take('Continua a guardare',resume,'resume',4)
- const popular=rankedFilms().filter(i=>all.includes(i)&&free(i))
- const rating=i=>Number(additions.get(i).rating)
- const rated=all.filter(i=>free(i)&&rating(i)).sort((a,b)=>rating(b)-rating(a))
+ const popular=rankedFilms().filter(free)
+ const movies=all.filter(i=>!isShow(i))
+ const fresh=movies.filter(i=>additions.get(i).archivePost)
  if(popular.length)html+=take('In tendenza',popular,'rank')
- else if(rated.length)html+=take('I più votati su TVmaze',rated.slice(0,10),'rated')
- html+=take('Ultimi arrivi',all.filter(free).slice(0,12))
- const remaining=all.filter(free)
+ html+=take('Ultimi arrivi',fresh.length?fresh.slice(0,120):all)
+ html+=take('Serie TV',all.filter(isShow))
+ const rated=movies.filter(i=>additions.get(i).score).sort((a,b)=>additions.get(b).score-additions.get(a).score)
+ if(rated.length)html+=take('I più votati su TMDb',rated.slice(0,100),'rated')
  const groups=new Map()
- for(const i of remaining)for(const genre of additions.get(i).genres){
+ for(const i of movies)for(const genre of additions.get(i).genres){
    if(!groups.has(genre))groups.set(genre,[])
    groups.get(genre).push(i)
  }
- // Distribute overlapping genres, keeping an entry in one collection only.
- const ordered=[...groups].filter(([,ids])=>ids.length>=3).sort((a,b)=>a[1].length-b[1].length)
- for(const [name,ids] of ordered){
-   const pool=ids.filter(free)
-   if(pool.length>=3)html+=take(name,pool.slice(0,9))
- }
- html+=take('Da scoprire',remaining.filter(free))
+ const ordered=[...groups].filter(([,ids])=>ids.length>=3).sort((a,b)=>b[1].length-a[1].length)
+ for(const [name,ids] of ordered)html+=take(name,ids)
+ html+=take('Da scoprire',all.filter(free))
  return html
 }
 function render(){
@@ -168,10 +178,11 @@ function render(){
  const group=view==='Raccolta'
  const name=group?collectionKeys.name:({TV:'Canali TV',Film:'Film',Avvisi:'I miei avvisi'})[view]||view
  $('#pageHeading').textContent=name
+ const position=group?new Map(collectionKeys.keys.map((id,n)=>[id,n])):null
  const data=values.filter(i=>{
    const item=additions.get(i)
    if(item.child)return false
-   if(group)return collectionKeys.keys.includes(filmKey(i))
+   if(group)return position.has(filmKey(i))
    if(view==='Cerca')return true
    if(view==='La mia lista')return fav.includes(filmKey(i))
    if(view==='Avvisi')return !!alerts[filmKey(i)]
@@ -185,7 +196,8 @@ function render(){
  if(!categories.includes(category))category=''
  $('#categories').innerHTML=categories.length>1&&!group&&view!=='Cerca'?['',...categories].map(n=>'<button class="'+(category===n?'active':'')+'" data-filter="'+escapeTV(n)+'">'+escapeTV(n||'Tutti')+'</button>').join(''):''
  const ids=data.filter(i=>(!category||genres(i).includes(category))&&(!q||fold([...films[i],...genres(i),additions.get(i).cast].join(' ')).includes(q)))
- if(group)ids.sort((a,b)=>collectionKeys.keys.indexOf(filmKey(a))-collectionKeys.keys.indexOf(filmKey(b)))
+ if(group)ids.sort((a,b)=>position.get(filmKey(a))-position.get(filmKey(b)))
+ if(group||view==='Film'||q)$('#pageHeading').textContent=name+' · '+ids.length.toLocaleString('it-IT')
  if(view==='La mia lista')ids.sort((a,b)=>fav.indexOf(filmKey(a))-fav.indexOf(filmKey(b)))
  const empty=q?'Nessun risultato.':view==='La mia lista'?'La tua lista è vuota.':view==='Avvisi'?'Usa la campanella di una serie per vedere qui i nuovi episodi.':view==='Film'?'Nessun film in catalogo.':'Nessun contenuto disponibile.'
  const card=group&&collectionKeys.kind==='resume'?keep:tile

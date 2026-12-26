@@ -54,7 +54,7 @@ async function api(url,options={}){
 async function boot(){
  const styles=document.createElement('link')
  styles.rel='stylesheet'
- styles.href='cinema.css?v=42'
+ styles.href='cinema.css?v=43'
  await new Promise((ok,fail)=>{styles.onload=ok;styles.onerror=fail;document.head.append(styles)})
  if(locked||!selected.currentUser)return
  window.auraSession={api,logout,auth:selected,user}
@@ -65,7 +65,7 @@ async function boot(){
  for(const path of ['posters','library','sheets','cinema','live','navigation','remote']){
    if(locked)return
    const script=document.createElement('script')
-   script.src=path+'.js?v=42'
+   script.src=path+'.js?v=43'
    await new Promise((ok,fail)=>{script.onload=ok;script.onerror=fail;document.body.append(script)})
  }
 }

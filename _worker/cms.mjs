@@ -1,3 +1,4 @@
+import {archive,archiveInfo,refreshArchive} from './archive.mjs'
 import {protect} from './access.mjs'
 import {catalogueReady,refreshReady} from './availability.mjs'
 import {groupKey,filters,visible,classify} from '../stream-engine.mjs'
@@ -137,7 +138,7 @@ async function catalog(db,ctx,viewer){
       if(movie.directory)continue
       if(movie.page&&movie.pending){
         const id=JSON.stringify([movie.page,groupKey(movie),movie.year,movie.languageFilter||'all'])
-        if(resolvedPages.has(id))continue
+        if(!viewer&&resolvedPages.has(id))continue
         resolvedPages.add(id)
       }
       delete movie.languageFilter
@@ -179,14 +180,24 @@ async function catalog(db,ctx,viewer){
   const totals=await db.prepare('SELECT film_id,SUM(plays) AS plays FROM film_plays WHERE day>=? GROUP BY film_id ORDER BY plays DESC').bind(day()-6).all()
   const listing=viewer?await catalogueReady(db,films,viewer.external):films
   const published=new Set(listing.map(m=>m.playId).filter(Boolean))
-  const trending=totals.results.map(x=>x.film_id).filter(id=>published.has(id)).slice(0,10)
-  return Response.json({films:listing,trending},{headers:cors})
+  const ids=new Map()
+  for(const film of films)if(published.has(film.playId)){
+    for(const id of [film.playId,...film.alternateIDs||[]])ids.set(id,film.playId)
+  }
+  const scores=new Map()
+  for(const row of totals.results){
+    const id=ids.get(row.film_id)
+    if(id)scores.set(id,(scores.get(id)||0)+row.plays)
+  }
+  const trending=[...scores.keys()].sort((a,b)=>scores.get(b)-scores.get(a)).slice(0,10)
+  const index=viewer?await archiveInfo(db):null
+  return Response.json({films:listing,trending,...(index?{archive:index}:{})},{headers:cors})
 }
 export async function manage(db,route,data,options={}){
   if(route==='poster')return lookup(data.title,data.year).catch(()=>({}))
   if(route==='sources'){
     const {results}=await db.prepare("SELECT id,name,json_array_length(movies) AS count,coalesce(json_extract(movies,'$[0].languageFilter'),'all') AS languageFilter,json_extract(movies,'$[0].kind') AS kind,published,auto,updated,issue,(url<>'' OR json_extract(movies,'$[0].page') IS NOT NULL) AS linked FROM sources ORDER BY updated DESC").all()
-    return {sources:results}
+    return {sources:results,archive:await archiveInfo(db)}
   }
   const kind=['tv','radio'].includes(data.kind)?data.kind:'film'
   if(route==='resolve'){
@@ -267,11 +278,14 @@ export async function manage(db,route,data,options={}){
 export const catalogueService={
   async scheduled(event,env,ctx){
     if(event.cron!=='* * * * *')ctx.waitUntil(maintain(env.DB))
-    else ctx.waitUntil(refreshReady(env))
+    else {
+      ctx.waitUntil(refreshReady(env))
+      ctx.waitUntil(refreshArchive(env.DB).catch(()=>console.warn({event:'archive_refresh_failed'})))
+    }
   },
   async fetch(req,env,ctx){
     const route=new URL(req.url).pathname
-    if(route==='/version'&&req.method==='GET')return reply({engine:'AuraTV Stream Engine',version:42})
+    if(route==='/version'&&req.method==='GET')return reply({engine:'AuraTV Stream Engine',version:43})
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors})
     try{
       if(route==='/guide'&&req.method==='GET')return await guide(req,ctx,cors)
@@ -293,10 +307,12 @@ export const catalogueService={
           const result=candidates(await playback(data,origin,env.UQLOAD_API_KEY,session))
           if(!session.signal.aborted)ctx.waitUntil?.(recordResolution(env.DB,session.source,result,attempts)
             .catch(()=>console.warn({event:'stream_check_failed'})))
+          if(env.viewer)delete result.sameTab
           return reply(result)
         },session)
       }
       if(route==='/media'&&req.method==='GET')return await media(env.DB,new URL(req.url).searchParams,reply,context({signal:req.signal}))
+      if(route==='/archive'&&req.method==='GET')return reply(await archive(env.DB,new URL(req.url).searchParams,context({signal:req.signal})))
       if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx,env.viewer)
       if(!route.startsWith('/admin/'))return reply({error:'Percorso non valido.'},404)
       if(!await allowed(req.headers.get('Authorization')))return reply({error:'Accesso riservato all’account staff.'},403)

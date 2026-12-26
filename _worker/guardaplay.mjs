@@ -6,7 +6,7 @@ import {pool} from '../stream-engine.mjs'
 // a generic home page, arbitrary query parameters, or a redirect out of the site.
 export function options(html,page,frames){
  const u=new URL(page)
- if(u.origin!=='https://guardaplay.autos'||!/^\/movies\/[\w-]+\/?$/.test(u.pathname))return []
+ if(u.origin!=='https://guardaplay.autos'||!/^\/movies\/(?:[\w-]|%[89A-Fa-f][\da-fA-F]){1,320}\/?$/.test(u.pathname))return []
  const body=html.match(/<body\b[^>]{0,4096}>/i)?.[0]
  const id=attr(body,'class').match(/(?:^|\s)postid-(\d{1,12})(?:\s|$)/)?.[1]
  if(!id)return []

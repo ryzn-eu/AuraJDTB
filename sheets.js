@@ -1,5 +1,5 @@
 // Artwork is supplemental. Episode keys and playable links always come from the published catalogue.
-const pictureTag=(path,cls='',fallback='',alt='')=>path?'<img referrerpolicy="no-referrer" decoding="async" alt="'+escapeTV(alt)+'" class="'+cls+'" src="'+escapeTV(path)+'" data-fallback="'+escapeTV(fallback)+'">':''
+const pictureTag=(path,cls='',fallback='',alt='')=>path?'<img '+(cls==='bg'?'':'loading="lazy" ')+'referrerpolicy="no-referrer" decoding="async" alt="'+escapeTV(alt)+'" class="'+cls+'" src="'+escapeTV(path)+'" data-fallback="'+escapeTV(fallback)+'">':''
 const isShow=i=>additions.get(i)?.series
 const episodeSeason=key=>Number(key?.match(/^S(\d+)/)?.[1]||0)
 const episodeNo=key=>Number(key?.match(/E(\d+)$/)?.[1]||0)
@@ -92,14 +92,31 @@ function heroHTML(i,sheet=false,episode=''){
    (sheet?'':'<div class="over">'+icon('spark')+'In primo piano</div>')+
    (logo?pictureTag(seriesRoot+'bg3.jpg','wordmark','',title):'<h1 class="storyTitle">'+escapeTV(title)+'</h1>')+
    '<div class="meta">'+meta+'</div>'+(summary?'<p class="syn">'+escapeTV(summary)+'</p>':'')+credits+
-   '<div class="action" '+(sheet?'id="episodeBox"':'')+'><button class="btn hot primary" data-start="'+i+'" data-key="'+escapeTV(episode)+'">'+icon('play')+'Riproduci'+
-   (sheet&&episode?'<small>'+escapeTV(episode)+'</small>':'')+'</button>'+
+   '<div class="action" '+(sheet?'id="episodeBox"':'')+'>'+(m.noPlayer?'<span role="status">Player non disponibile per questo film</span>':'<button class="btn hot primary" data-start="'+i+'" data-key="'+escapeTV(episode)+'">'+icon('play')+'Riproduci'+
+   (sheet&&episode?'<small>'+escapeTV(episode)+'</small>':'')+'</button>')+
    (sheet?'':'<button class="btn" data-film="'+i+'">'+icon('info')+'Dettagli</button>')+saveButton(i)+(sheet&&m.pending&&isShow(i)?saveButton(i,true):'')+'</div></div>'+
    (sheet?'':'<div class="slides" id="dots"'+(feature.length<2?' hidden':'')+'>'+feature.map((n,k)=>'<button data-slide="'+k+'" class="'+(k===slide?'active':'')+'" aria-pressed="'+(k===slide)+'" aria-label="'+escapeTV(films[n][0])+'"></button>').join('')+'</div>')+'</div>'
 }
 let sheetState,episodeObserver
 function titleData(i,signal){
  const m=additions.get(i)
+ if(m.archivePost){
+   if(m.archiveResult&&Date.now()-m.requested<120000)return Promise.resolve(m.archiveResult)
+   if(!m.request||m.requestSignal?.aborted){
+     m.requestSignal=signal
+     m.requested=Date.now()
+     m.request=requestService(service+'/archive?post='+m.archivePost,{signal}).then(async res=>{
+       if(!res.ok)throw Error('archive')
+       const result=await res.json()
+       if(m.requestSignal===signal){
+         m.archiveResult=result
+         m.noPlayer=!m.ready?.['']&&!result.inline
+       }
+       return result
+     }).finally(()=>{if(m.requestSignal===signal)m.request=null})
+   }
+   return m.request
+ }
  if(m.ready)return Promise.resolve({episodes:Object.keys(m.ready).filter(Boolean).sort(inOrder)})
  if(!m.pending||m.grouped)return Promise.resolve({streams:m.originalLinks||files[i]})
  if(!m.request||m.requestSignal?.aborted||Date.now()-m.requested>120000){
@@ -154,7 +171,7 @@ function showStory(i){
    if(!active())return
    updateInfo(i,data)
    state.loading=false
-   state.failed=data.unavailable&&!item.labels.length&&!data.streams?.length
+   state.failed=!item.archivePost&&data.unavailable&&!item.labels.length&&!data.streams?.length
    paintStory()
    if(!item.art&&!state.artPending)loadArt()
  }).catch(()=>{
@@ -263,10 +280,14 @@ function paintStory(){
 async function movieLinks(i,requested,signal,session){
  const item=additions.get(i)
  const key=requested||seasonEpisode(i)
- const entry=item.ready?.[key]
+ let entry=item.ready?.[key]
+ if(!entry&&item.archivePost&&!key){
+   const data=await titleData(i,signal)
+   if(data.inline)entry={mode:'inline',url:data.inline}
+ }
  const result={urls:[],key,result:{}}
  if(!entry)return result
- const {videoURL,embeddedFilm,matchedVix}=await import('./players.mjs?v=42')
+ const {videoURL,embeddedFilm}=await import('./players.mjs?v=43')
  signal.throwIfAborted()
  if(session!==playSession)return result
  item.episode=key||undefined
@@ -274,6 +295,5 @@ async function movieLinks(i,requested,signal,session){
    const url=videoURL(entry.url)
    if(url)result.urls=[url]
  }else if(entry.mode==='inline')session.inline=embeddedFilm(entry.url)
- else if(entry.mode==='sameTab'&&webkitPlayer)session.sameTab=matchedVix(entry.url,key)
  return result
 }
