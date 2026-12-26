@@ -13,6 +13,7 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
 <title>Aura TV · Cinema, TV e Radio | Horizon</title>
 <meta name="description" content="Guarda Horizon Live, i film e i canali TV su Aura TV.">
 <meta name="theme-color" content="#090b11">
+<script defer src="/install.js?v=47a"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/assets/icon-192.png">
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(console.warn)</script>
@@ -20,7 +21,7 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
 <link rel="icon" href="assets/aura.svg" type="image/svg+xml">
 <link rel="preload" href="assets/outfit.woff2" as="font" type="font/woff2" crossorigin>
 
-<link rel="stylesheet" href="access.css?v=43">
+<link rel="stylesheet" href="access.css?v=47a">
 </head>
 <body>
 <div id="welcome">
@@ -38,6 +39,7 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
   <section class="signin" aria-labelledby="gateTitle">
    <h2 id="gateTitle">Accedi ad Aura TV</h2>
    <p id="gateInfo">Scegli il tuo account per continuare.</p>
+   <button type="button" data-install-app hidden></button><p hidden role="status" class="installHint"></p>
    <form id="credentials">
     <fieldset><legend>Tipo di account</legend>
      <label><input type="radio" name="issuer" value="horizongls" checked><span>Horizon</span></label>
@@ -135,7 +137,7 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
   <p>Durante la diretta puoi usare i controlli del player BEAM. Per abbinare il telefono, scegli Connetti TV su entrambi i dispositivi.</p>
   <button class="primary" data-show="control">Connetti TV</button>
 </dialog>
-<dialog id="control"><button class="close" aria-label="Chiudi">×</button><h2>Telecomando</h2><p id="state"></p><button data-nav="Avvisi">I miei avvisi</button><button id="login">Accedi con Google</button><div id="pair" hidden><button id="screen">Usa come TV</button> <button id="phone">Usa come telecomando</button><div id="paircode"></div><div id="buttons" hidden><h3 id="now"></h3><div class="line"><button data-c="rew">−10 s</button><button data-c="toggle">▶ / Ⅱ</button><button data-c="ff">+10 s</button></div><div class="pad"><button data-c="up">↑</button><button data-c="left">←</button><button data-c="ok">OK</button><button data-c="right">→</button><button data-c="down">↓</button></div><div class="line"><button data-c="minus">−</button><button data-c="mute">Audio</button><button data-c="plus">+</button></div><div class="line"><button data-c="back">Indietro</button><button data-c="home">Home</button><button data-c="full">Espandi</button></div></div></div><p><button id="stop">Esci da Aura TV</button></p></dialog>
+<dialog id="control"><button class="close" aria-label="Chiudi">×</button><h2>Telecomando</h2><p id="state"></p><button data-nav="Avvisi">I miei avvisi</button><button type="button" data-install-app hidden></button><p hidden role="status" class="installHint"></p><button id="login">Accedi con Google</button><div id="pair" hidden><button id="screen">Usa come TV</button> <button id="phone">Usa come telecomando</button><div id="paircode"></div><div id="buttons" hidden><h3 id="now"></h3><div class="line"><button data-c="rew">−10 s</button><button data-c="toggle">▶ / Ⅱ</button><button data-c="ff">+10 s</button></div><div class="pad"><button data-c="up">↑</button><button data-c="left">←</button><button data-c="ok">OK</button><button data-c="right">→</button><button data-c="down">↓</button></div><div class="line"><button data-c="minus">−</button><button data-c="mute">Audio</button><button data-c="plus">+</button></div><div class="line"><button data-c="back">Indietro</button><button data-c="home">Home</button><button data-c="full">Espandi</button></div></div></div><p><button id="stop">Esci da Aura TV</button></p></dialog>
 
 </template>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>

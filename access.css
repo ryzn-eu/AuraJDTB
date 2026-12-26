@@ -89,3 +89,6 @@ body{margin:0;background:#0a0811;color:#fff}
  #welcome .divide{margin:12px 0}
  #welcome footer{text-align:center}
 }
+#welcome [data-install-app]{display:block;margin:.8em 0;padding:.6em 1em;color:#ffb4c6;border-radius:2em;background:#fa52751a;font-weight:550}
+.installHint{font-size:.92em;line-height:1.45;color:#d4d7e3;margin:.65em 0}
+[data-install-app][hidden],.installHint[hidden]{display:none!important}
