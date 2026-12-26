@@ -207,8 +207,9 @@ function hide(dialog){
  if(dialog.close)dialog.close()
  else {dialog.removeAttribute('open');dialog.open=false;dialog.dispatchEvent(new Event('close'))}
 }
-let playbackTicket=0
+let playbackTicket=0,backupPlayers=[]
 function playbackError(message){
+ if(backupPlayers.length&&detail.open)return showEmbedded(backupPlayers)
  stopVideo()
  v.pause()
  v.removeAttribute('src')
@@ -235,6 +236,7 @@ function restoreTime(i){
  else v.onloadedmetadata=seek
 }
 function showEmbedded(links){
+ backupPlayers=[]
  stopVideo()
  v.pause()
  v.removeAttribute('src')
@@ -246,12 +248,12 @@ function showEmbedded(links){
  const label=document.createElement('label')
  label.textContent='Lettore esterno '
  const select=document.createElement('select')
- for(const url of links)select.add(new Option(new URL(url).hostname,url))
+ links.forEach((url,i)=>select.add(new Option((i+1)+' · '+new URL(url).hostname,url)))
  label.append(select)
  const retry=document.createElement('button')
  retry.className='btn'
  retry.textContent='Ricarica'
- status.append(label,retry,document.createTextNode(' Premi Play nel video. Se non parte, prova un altro lettore.'))
+ status.append(label,retry,document.createTextNode(links.length>1?' Premi Play nel video. Se non parte, prova un altro lettore.':' Premi Play nel video. Se non parte, premi Ricarica.'))
  function load(){
    detail.querySelector('.externalPlayer')?.remove()
    const frame=document.createElement('iframe')
@@ -270,6 +272,7 @@ async function openFilm(i,key){
  const item=additions.get(i)
  if(!item)return
  detail.querySelector(".externalPlayer")?.remove()
+ backupPlayers=[]
  const ticket=++playbackTicket
  stopVideo()
  playing=i
@@ -299,6 +302,7 @@ async function openFilm(i,key){
        result.unavailable?'Le fonti non sono raggiungibili.':'Nessun flusso video disponibile per questo titolo.'
       return playbackError(reason)
    }
+   backupPlayers=embeds
    item.originalLinks??=files[i]
    files[i]=urls
    if(urls.length>1)return await firstVideo(i,urls)
@@ -335,6 +339,7 @@ story.onclose=()=>{
  if(view!=='Cerca'||document.activeElement!==query)$('#spot [data-film="'+target+'"], #catalog [data-film="'+target+'"]')?.focus({preventScroll:true})
 }
 detail.onclose=()=>{
+ backupPlayers=[]
  playbackTicket++
  detail.querySelector(".externalPlayer")?.remove()
  const id=playing
