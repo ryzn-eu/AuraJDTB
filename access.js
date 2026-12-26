@@ -81,7 +81,7 @@ async function api(url,options={}){
 async function boot(){
  const styles=document.createElement('link')
  styles.rel='stylesheet'
- styles.href='cinema.css?v=46b'
+ styles.href='cinema.css?v=46c'
  await new Promise((ok,fail)=>{styles.onload=ok;styles.onerror=fail;document.head.append(styles)})
  if(locked||!selected.currentUser)return
  clearTimeout(offerTimer)
@@ -93,10 +93,10 @@ async function boot(){
  for(const path of ['posters','library','sheets','cinema','live','navigation','remote']){
    if(locked)return
    const script=document.createElement('script')
-   script.src=path+'.js?v=46b'
+   script.src=path+'.js?v=46c'
    await new Promise((ok,fail)=>{script.onload=ok;script.onerror=fail;document.body.append(script)})
    if(path==='cinema'&&seasonActive){
-     import('./feste.mjs?v=46b').then(({decorate})=>{
+     import('./feste.mjs?v=46c').then(({decorate})=>{
        if(seasonActive&&!locked)removeSeason=decorate()
      }).catch(()=>console.warn('Tema natalizio non disponibile.'))
    }

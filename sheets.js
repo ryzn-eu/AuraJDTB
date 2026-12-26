@@ -101,6 +101,21 @@ let sheetState,episodeObserver
 function titleData(i,signal){
  const m=additions.get(i)
  if(m.ready)return Promise.resolve({episodes:Object.keys(m.ready).filter(Boolean).sort(inOrder)})
+ if(m.archivePost){
+   if(m.archiveResult?.inline)return Promise.resolve(m.archiveResult)
+   if(!m.request){
+     // The sheet and Play share a lookup. Closing the sheet must not abort the D1 write.
+     m.request=requestService(service+'/archive?post='+m.archivePost,{signal:AbortSignal.timeout(20000)})
+       .then(async response=>{
+         if(!response.ok)throw Error('archive')
+         const data=await response.json()
+         if(data.inline)m.archiveResult=data
+         m.noPlayer=!!data.unavailable&&!data.inline
+         return data
+       }).finally(()=>{m.request=null})
+   }
+   return m.request
+ }
  if(!m.pending||m.grouped)return Promise.resolve({streams:m.originalLinks||files[i]})
  if(!m.request||m.requestSignal?.aborted||Date.now()-m.requested>120000){
    m.requestSignal=signal
@@ -265,6 +280,10 @@ async function movieLinks(i,requested,signal,session){
  const item=additions.get(i)
  const key=requested||seasonEpisode(i)
  let entry=item.ready?.[key]
+ if(!entry&&item.archivePost&&!item.comingSoon&&!key){
+   const data=await titleData(i,signal)
+   if(data.inline)entry={mode:'inline',url:data.inline}
+ }
  const result={urls:[],key,result:{}}
  if(!entry)return result
  const {videoURL,embeddedFilm}=await import('./players.mjs?v=43')

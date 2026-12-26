@@ -57,3 +57,23 @@ test('Detail selects the exact movie and only the inline Uqload option',async()=
  await assert.rejects(archiveDetail(89,'isola',ctx))
  await assert.rejects(archiveDetail(88,'../other',ctx))
 })
+test('The first successful lookup persists in D1 and survives the index going offline',async()=>{
+ const sql=new DatabaseSync(':memory:')
+ sql.exec(readFileSync(new URL('../_worker/schema.sql',import.meta.url),'utf8'))
+ const db={prepare(q){
+   const stmt=sql.prepare(q)
+   let params=[]
+   return {bind(...args){params=args;return this},first:()=>stmt.get(...params),run:()=>stmt.run(...params)}
+ }}
+ sql.prepare("INSERT INTO sources(id,name,url,movies,published,updated,checked) VALUES('a','a',?,'[]',1,1,1)").run('sites:'+root)
+ sql.prepare(saveMovies).run(1,JSON.stringify([{post:88,slug:'isola',card:[88,'Isola']}]))
+ const params=new URLSearchParams('post=88')
+ const url='https://uqload.vc/e/abcdefghijkl'
+ const first=await archive(db,params,{request:async target=>new Response(target===root+'movies/isola/'?
+   '<body class="postid-88"><a href="#options-1"><span class="server">Uqload</span></a><iframe src="/?trembed=1&amp;trid=88&trtype=1"></iframe>':
+   '<iframe src="'+url+'"></iframe>')})
+ assert.equal(first.inline,url)
+ assert.equal(sql.prepare('SELECT count(*) n FROM gp_details').get().n,1)
+ const second=await archive(db,params,{request:()=>assert.fail('unexpected index lookup')})
+ assert.equal(second.inline,url)
+})

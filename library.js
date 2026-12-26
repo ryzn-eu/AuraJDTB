@@ -139,29 +139,55 @@ async function nationalList(){
  return national
 }
 let lastCatalog='',staffFilms=[],checking=false,lastCheck=0
-let comingSoon=[],archiveVersion=0,archiveRows=[]
-function upcomingTitles(){
- const identity=m=>fold(m.title).replace(/\s*\(\d{4}\)$/,'')+'|'+(m.year||'')+'|'+!!m.series
- const seen=new Set(staffFilms.filter(m=>m.kind==='film').map(identity))
- const rows=[]
- for(const m of [...comingSoon,...archiveRows]){
-   const key=identity(m)
-   if(seen.has(key)||(!m.poster&&!Object.hasOwn(posterIndex,displayTitle(m.title))))continue
-   seen.add(key)
-   rows.push({...m,kind:"film",pending:true,playId:m.playId||"soon-"+key,comingSoon:true,noPlayer:true})
-
+let archiveVersion=0,archiveRows=[],archiveNext=null,archiveDone=false
+function joinArchive(){
+ const identity=m=>fold(m.title).replace(/\s*\(\d{4}\)$/,'')+'|'+(m.year||'')
+ const matches=new Map(staffFilms.filter(m=>m.kind==='film'&&!m.series).map(m=>[identity(m),m]))
+ const verified=new Map(staffFilms.filter(m=>m.archivePost).map(m=>[m.archivePost,m]))
+ const rows=[],merged=new Set()
+ for(const [post,title,year,file,genres,score] of archiveRows){
+   const poster=file?'https://image.tmdb.org/t/p/w500/'+file:''
+   const movie={title,year,poster,genres,score,kind:'film',pending:true,archivePost:post,playId:'gp-'+post}
+   const known=verified.get(post)||matches.get(identity(movie))
+   if(known&&(!known.archivePost||known.archivePost===post)&&!merged.has(known)){
+     merged.add(known)
+     rows.push({...known,archivePost:post,poster:poster||known.poster,genres:genres.length?genres:known.genres,score:score||known.score})
+   }else rows.push(movie)
  }
- return rows
+ return rows.concat(staffFilms.filter(m=>!merged.has(m)))
+}
+// Editorial selection of upcoming cinema releases. Never infer absence from a missing player row.
+const previews=[
+ ['tt21361444','Avengers: Secret Wars','Anthony Russo, Joe Russo','Azione','Fantascienza'],
+ ['tt6113186','Shrek 5','Brad Ableson, Walt Dohrn, Conrad Vernon','Animazione','Commedia'],
+ ['tt19850008','The Batman: Part II','Matt Reeves','Crime','Drammatico'],
+ ['tt26680923','Frozen III','Jennifer Lee','Animazione','Famiglia'],
+ ['tt16360004','Spider-Man: Beyond the Spider-Verse','Bob Persichetti, Justin K. Thompson','Animazione','Azione'],
+ ['tt29873948','The Legend of Zelda','Wes Ball','Avventura','Fantasy'],
+ ['tt16744566','Sonic 4 – Il film','Jeff Fowler','Commedia','Famiglia'],
+ ['tt32561550','Godzilla x Kong: Supernova','Grant Sputore','Fantascienza','Azione'],
+ ['tt28069611','Star Wars: Starfighter','Shawn Levy','Fantascienza','Avventura'],
+ ['tt32328070','The Lord of the Rings: The Hunt for Gollum','Andy Serkis','Fantasy','Avventura'],
+ ['tt37833661','Man of Tomorrow','James Gunn','Fantascienza','Azione'],
+ ['tt33088418','Incredibles 3','Peter Sohn','Animazione','Famiglia']
+]
+function upcomingTitles(catalogue=staffFilms){
+ const identity=t=>fold(t).replace(/\s*\(\d{4}\)$/,'').replace(/[^a-z0-9]/g,'')
+ const seen=new Set(catalogue.filter(m=>m.kind==='film').map(m=>identity(m.title)))
+ return previews.filter(([,title])=>!seen.has(identity(title))).slice(0,10)
+   .map(([id,title,director,...genres])=>({title,director,genres,kind:'film',pending:true,
+     poster:'https://images.metahub.space/poster/medium/'+id+'/img',playId:'soon-'+id,comingSoon:true,noPlayer:true}))
 }
 function renderLibrary(stations){
  if(playing>=0||$('dialog[open]')){lastCheck=0;return}
- const version=JSON.stringify([staffFilms,stations,trends,comingSoon,archiveVersion,archiveRows.length])
+ const version=JSON.stringify([staffFilms,stations,trends,archiveVersion,archiveRows.length])
  if(version===lastCatalog)return
  const previous=additions.get(feature[slide])?.playId
  additions.clear()
  films.length=values.length=files.length=0
  upcomingIDs.length=0
- includeFilms([...staffFilms,...stations,...upcomingTitles()])
+ const catalogue=joinArchive()
+ includeFilms([...catalogue,...stations,...upcomingTitles(catalogue)])
  if(previous)slide=Math.max(0,feature.findIndex(i=>additions.get(i)?.playId===previous))
  checkAlerts()
  lastCatalog=version
@@ -177,21 +203,31 @@ async function syncFilms(){
   if(Array.isArray(remote?.films)){
     staffFilms=remote.films.filter(f=>f.kind!=='film'||Object.keys(f.ready||{}).length)
     trends=remote.trending||[]
-    comingSoon=remote.comingSoon||[]
     const version=remote.archive?.version||0
-    if(!version){archiveVersion=0;archiveRows=[]}
-    if(version&&version!==archiveVersion){
-      renderLibrary(stations)
-      try{
-        const r=await requestService(service+'/archive',{signal:AbortSignal.timeout(12000)})
-        if(r.ok){
-          const {cards}=await r.json()
-          archiveRows=cards.map(([post,title,year,file,genres,score])=>({archivePost:post,playId:'gp-'+post,title,year,genres,score,poster:file?'https://image.tmdb.org/t/p/w500/'+file:''}))
-          archiveVersion=version
-        }
-      }catch{lastCheck=0}
+    if(archiveVersion!==version){
+      archiveVersion=version
+      archiveRows=[]
+      archiveNext=null
+      archiveDone=false
     }
   }else lastCheck=0
+  if(archiveVersion&&!archiveDone){
+    // Show the newest batch first. Fetch only metadata in the background,
+    // resuming at the last successful cursor after a network interruption.
+    try{
+      do{
+        const r=await requestService(service+'/archive'+(archiveNext?'?before='+archiveNext:''),{signal:AbortSignal.timeout(12000)})
+        if(!r.ok)break
+        const {cards,next}=await r.json()
+        if(!Array.isArray(cards)||next&&(!Number.isSafeInteger(next)||next>=(archiveNext||Infinity)))break
+        archiveRows.push(...cards)
+        if(!archiveNext&&next)renderLibrary(stations)
+        archiveNext=next
+        archiveDone=!next
+      }while(archiveNext)
+    }catch{/* Keep the pages already received. */}
+  }
+  if(archiveVersion&&!archiveDone)lastCheck=0
   renderLibrary(stations)
  }finally{checking=false}
 }
@@ -365,16 +401,8 @@ async function firstVideo(i,session){
 document.addEventListener('error',e=>{
  const image=e.target
  if(image.matches?.('.upcoming .poster img')){
-   const tile=image.closest('[data-film]'),m=additions.get(Number(tile.dataset.film))
-   if(m?.fallback&&image.getAttribute('src')!==m.fallback){
-     m.poster=m.fallback
-     image.src=m.poster
-   }else{
-     if(m)m.coverFailed=true
-     const rail=tile.closest('.rail')
-     tile.remove()
-     if(!rail.querySelector('.poster'))rail.remove()
-   }
+   // Keep the title and its sheet accessible if artwork is temporarily offline.
+   image.remove()
    return
  }
  if(image.matches?.('.programme'))image.remove()

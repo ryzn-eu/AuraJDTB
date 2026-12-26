@@ -107,7 +107,7 @@ function keep(i){
   '<span class="cap"><span class="bubble">'+icon('play')+'</span><span><strong>'+escapeTV(films[i][0])+'</strong><small>'+escapeTV(time)+'</small></span></span><span class="bar"><i style="width:'+Math.min(100,h.p*100)+'%"></i></span></button>'
 }
 function upcomingShelf(){
- const items=upcomingIDs.filter(i=>additions.get(i).poster&&!additions.get(i).coverFailed).slice(0,60)
+ const items=upcomingIDs.slice(0,10)
  if(!items.length)return ''
  const cards=items.map(i=>'<button type="button" class="tile poster" data-film="'+i+'" aria-label="'+escapeTV(films[i][0])+' · Coming Soon">'+portrait(i)+'<span class="soon-badge">Coming Soon</span></button>').join('')
  const arrows=[-1,1].map(n=>'<button class="rank-arrow" data-step="'+n+'" aria-label="'+(n<0?'Titoli precedenti':'Titoli successivi')+'">'+icon(n<0?'left':'right')+'</button>').join('')
@@ -166,6 +166,12 @@ function shelves(){
  html+=upcomingShelf()
  const rated=movies.filter(i=>additions.get(i).score).sort((a,b)=>additions.get(b).score-additions.get(a).score)
  if(rated.length)html+=take('I più votati su TMDb',rated.slice(0,100),'rated')
+ const byYear=movies.filter(i=>additions.get(i).poster&&Number(films[i][1])>0)
+ for(const [name,start,end] of [['Cinema degli anni 2020',2020,2029],['Il meglio degli anni 2010',2010,2019],['Gli anni 2000',2000,2009],['Cult anni 90',1990,1999],['Cinema anni 80',1980,1989],['Classici prima del 1980',1880,1979]]){
+   const picks=byYear.filter(i=>+films[i][1]>=start&&+films[i][1]<=end)
+     .sort((a,b)=>(additions.get(b).score||0)-(additions.get(a).score||0))
+   if(picks.length>=6)html+=take(name,picks.slice(0,120))
+ }
  const groups=new Map()
  for(const i of movies)for(const genre of additions.get(i).genres){
    if(!groups.has(genre))groups.set(genre,[])
