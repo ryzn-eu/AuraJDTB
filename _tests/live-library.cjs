@@ -30,10 +30,10 @@ async function check(page,film){
  }
  const monitor=async response=>{
   const u=new URL(response.url())
-  if(response.request().resourceType()==='media'){
+  if(response.request().resourceType()==='media'||/\.uqload\.vc$/.test(u.hostname)||/\.(?:m3u8|ts|m4s|mpd)$/.test(u.pathname)){
     const type=response.headers()['content-type']?.split(';')[0]
     const transfer={host:u.hostname,http:response.status(),type}
-    if(!entry.transfers.some(t=>t.host===transfer.host&&t.http===transfer.http))entry.transfers.push(transfer)
+    if(!type?.startsWith('image/')&&!entry.transfers.some(t=>t.host===transfer.host&&t.http===transfer.http&&t.type===type))entry.transfers.push(transfer)
   }
   if(response.request().method()!=='POST'||u.pathname!=='/media'||!ids.includes(u.searchParams.get('id')))return
   entry.requests++
@@ -65,51 +65,68 @@ async function check(page,film){
   assert.equal(await button.getAttribute('data-key'),entry.episode)
   await button.click()
   await page.locator('#detail[open]').waitFor()
-  await page.waitForFunction(()=>document.querySelector('#status button')||document.querySelector('#detail video')?.currentTime>0,undefined,{timeout:60000})
+  await page.waitForFunction(()=>document.querySelector('#status button,#inlineFilm')||document.querySelector('#detail video')?.currentTime>0,undefined,{timeout:60000})
+  let surface=page
+  const inline=page.locator('#inlineFilm')
+  if(await inline.count()){
+    entry.embedded=true
+    assert.match(await inline.getAttribute('src'),/^https:\/\/uqload\.vc\/e\//)
+    assert.equal(await inline.getAttribute('sandbox'),'allow-scripts allow-forms allow-same-origin allow-presentation')
+    const form=page.frameLocator('#inlineFilm').locator('form[action="/dl"] button')
+    await form.click({timeout:10000})
+    const frame=await (await inline.elementHandle()).contentFrame()
+    await frame.waitForFunction(()=>document.querySelector('video')?.currentTime>0,undefined,{timeout:20000})
+    assert.equal(new URL(frame.url()).origin,'https://uqload.vc')
+    surface=frame
+  }
+  const media=surface.locator(entry.embedded?'video':'#detail video').first()
   const verify=async()=>{
     assert.equal(new URL(page.url()).origin,origin)
     assert.equal(entry.external,false)
     assert.equal(entry.popups,0)
     assert.equal(page.context().pages().length,popups)
-    assert.equal(await page.locator('#detail iframe').count(),0)
+    assert.equal(await page.locator('#detail iframe').count(),entry.embedded?1:0)
     assert.equal(await page.locator('#filmName').innerText(),[title,entry.episode].filter(Boolean).join(' · '))
   }
   await verify()
   if(await page.locator('#status button').count()){
+    entry.states=await page.evaluate(()=>typeof playSession!=='undefined'?playSession?.failures:undefined)
     entry.message=(await page.locator('#status').innerText()).replace(/\s*Riprova$/,'')
     if(entry.requests)assert.equal(entry.key||'',entry.episode)
     return entry
   }
-  const sample=()=>page.locator('#detail video').evaluate(v=>{
+  const sample=()=>media.evaluate(v=>{
     const q=v.getVideoPlaybackQuality()
     return {time:v.currentTime,duration:v.duration,width:v.videoWidth,frames:q.totalVideoFrames-q.droppedVideoFrames,paused:v.paused,audioBytes:v.webkitAudioDecodedByteCount,subtitles:v.textTracks.length,error:v.error?.code}
   })
   const initial=await sample()
   entry.duration=initial.duration
   entry.initial=initial
+  if(entry.embedded)assert.ok(initial.duration>3600)
   assert.ok(Number.isFinite(initial.duration)&&initial.duration>60&&initial.width>0)
   if(title===mainTitle)assert.ok(initial.duration>3000&&initial.duration<4200)
   entry.samples=[]
   for(const t of [0,initial.duration/2,initial.duration-30]){
-    if(t)await page.locator('#detail video').evaluate((v,pos)=>{v.currentTime=pos},t)
-    await page.waitForFunction(pos=>{
-      const v=document.querySelector('#detail video')
+    if(t)await media.evaluate((v,pos)=>{v.currentTime=pos},t)
+    await surface.waitForFunction(pos=>{
+      const v=document.querySelector('#detail video')||document.querySelector('video')
       return !v.paused&&!v.seeking&&v.currentTime>=pos&&v.readyState>=2
     },t,{timeout:16000})
     const a=await sample()
-    await page.waitForFunction(({time,frames})=>{
-      const v=document.querySelector('#detail video')
+    await surface.waitForFunction(({time,frames})=>{
+      const v=document.querySelector('#detail video')||document.querySelector('video')
       const q=v.getVideoPlaybackQuality()
       return !v.paused&&!v.seeking&&v.currentTime-time>3&&q.totalVideoFrames-q.droppedVideoFrames-frames>32
     },a,{timeout:17000})
     const b=await sample()
     assert.ok(!b.error&&b.time>t+2&&b.time<t+25&&b.width>0)
+    assert.ok(b.audioBytes>a.audioBytes)
     entry.samples.push({position:t,elapsed:b.time-a.time,frames:b.frames-a.frames,audioBytes:b.audioBytes-a.audioBytes})
     await verify()
   }
   entry.verified=true // Three samples only, never a full viewing.
  }catch(e){
-   entry.error=e.message.split('\n')[0].slice(0,120)
+   entry.error=e.message.split('\n')[0].replace(/https?:\S+/g,'[url]').slice(0,120)
  }finally{
    entry.codecs=entry.transfers.length||entry.duration?[...codecs]:[]
    await cdp.detach().catch(()=>{})
@@ -129,7 +146,7 @@ async function check(page,film){
          await dialog.waitFor({state:'hidden',timeout:3000}).catch(()=>{})
        }
      }
-     entry.closed=await page.waitForFunction(()=>!detail.open&&playing===-1&&v.paused&&!v.hasAttribute('src')&&v.networkState===0&&(typeof attempts==='undefined'?!activeVideo:!attempts.size)&&!!playbackController?.signal.aborted,null,{timeout:2500}).then(()=>true,()=>false)
+     entry.closed=await page.waitForFunction(()=>!document.querySelector('#inlineFilm')&&!detail.open&&playing===-1&&v.paused&&!v.hasAttribute('src')&&v.networkState===0&&(typeof attempts==='undefined'?!activeVideo:!attempts.size)&&!!playbackController?.signal.aborted,null,{timeout:2500}).then(()=>true,()=>false)
      if(!entry.closed)entry.verified=false
    }
  }

@@ -1,7 +1,7 @@
 import {context} from './extractors.mjs'
 import {pool} from '../stream-engine.mjs'
 import {bodyText,web} from './catalog.mjs'
-import {browserPlayer,videoURL} from '../players.mjs'
+import {browserPlayer,embeddedFilm,videoURL} from '../players.mjs'
 
 // Read the first media field from the provider's public player configuration.
 // The base-36 dictionary is data. Never run downloaded scripts or modify the URL.
@@ -78,9 +78,15 @@ export async function playback(data,origin,apiKey,ctx=context()){
   if(data.streams?.length&&(!ctx.expand||!data.embeds?.length))return prepareStreams({...data,playbackStatus:'candidate'},ctx)
   if(!data.embeds?.length)return data
   const key=typeof apiKey==='string'?apiKey.trim():''
+  // The host serves only a short clip when its own player is not used.
+  // Let the viewer start the official, isolated player with its normal controls.
+  if(ctx.inlinePlayer&&!key&&data.provider==='guardaplay.autos'&&!data.episode){
+    const inline=data.embeds.map(embeddedFilm).find(url=>url&&!ctx.denied.has(url))
+    if(inline)return {...data,inline,playbackStatus:data.streams?.length?'candidate':'external'}
+  }
   const links=new Map()
   for(const value of data.embeds){
-    if(ctx.denied.has(value))continue
+    if(!key&&ctx.denied.has(value))continue
     const player=browserPlayer(value)
     const id=player.match(/^https:\/\/uqload\.vc\/(?:e\/([a-z0-9]{12})(?:\?|$)|embed-([a-z0-9]{12})\.html$)/)
     if(id&&(id[1]||key))links.set(id[1]||id[2],player)
@@ -106,7 +112,7 @@ async function playForm(link,origin,ctx){
     const markup=page.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'')
     if(!/<form\b[^>]*action="\/dl"[^>]*method="POST"/i.test(page)||
        !/name="op" value="embed"/.test(page)||!page.includes('name="file_code"')||
-       /captcha|challenge-form|type="password"/i.test(markup)||
+       /captcha|challenge-form|turnstile|type="password"/i.test(markup)||
        /<input\b(?![^>]*name="(?:op|auto|file_code|referer)")/i.test(markup))return {...data,playbackStatus:'no-play-form'}
     const body=new URLSearchParams({op:'embed',file_code:id,auto:'1',referer:origin+'/'})
     const response=await ctx.request('https://uqload.vc/dl',{...options,method:'POST',body},'Uqload')

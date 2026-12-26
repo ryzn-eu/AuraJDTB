@@ -159,6 +159,7 @@ let hlsPlayer,generation=0,startTimer,activeVideo
 const playerModule=()=>import('./stream-player.mjs?v=39')
 function stopVideo(){
  generation++
+ document.getElementById('inlineFilm')?.remove()
  activeVideo?.stop()
  activeVideo=null
  $('#tracks').replaceChildren()
@@ -255,6 +256,21 @@ async function firstVideo(i,session){
  const active=()=>!signal.aborted&&session===playSession&&playing===i&&detail.open
  const winner=await selection.next()
  if(!active()){winner?.stop();return}
+ if(!winner&&session.inline){
+   const frame=document.createElement('iframe')
+   frame.id='inlineFilm'
+   frame.title='Riproduci film'
+   frame.sandbox='allow-scripts allow-forms allow-same-origin allow-presentation'
+   frame.allow='autoplay; fullscreen; picture-in-picture'
+   frame.referrerPolicy='origin'
+   frame.src=session.inline
+   v.hidden=true
+   $('#pip').hidden=true
+   $('#status').textContent=''
+   v.after(frame)
+   signal.addEventListener('abort',()=>frame.remove(),{once:true})
+   return
+ }
  if(!winner)return playbackError(session.maintenance?'Video in manutenzione.':'Video momentaneamente non disponibile.')
  const previous=v
  activeVideo=winner

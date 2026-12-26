@@ -177,7 +177,10 @@ async function resolve(raw,signal,budget,depth,ctx,extractor){
   const body=/maintenance/i.test(html)?html.replace(/<(script|style|head)\b[^>]*>[\s\S]*?<\/\1>/gi,''):''
   if(body&&/\bthe system is under maintenance\b/i.test(plain(body,500)))
     return {maintenance:true,unavailable:true,offline:browserPlayer(raw)}
-  if(/<form\b[\s\S]{0,8000}?<input\b/i.test(html)&&(/captcha|challenge-form/i.test(html)||host==='safego.cc')){
+  // Stylesheets may contain an unused badge selector. Keep challenge checks
+  // on the form, scripts and every other part of the actual page.
+  const markup=html.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'')
+  if(/<form\b[\s\S]{0,8000}?<input\b/i.test(markup)&&(/captcha|challenge-form|turnstile/i.test(markup)||host==='safego.cc')){
     ctx.denied.add(raw)
     ctx.report?.({host,extractor,http:response.status,state:'denied'})
     return {blocked:true}

@@ -37,3 +37,9 @@ export function browserPlayer(raw){
   if(/^https:\/\/uqload\.vc\/e\/([a-z0-9]{12})(?:\?strm\d+\.uqload\.vc\/i\/\d+\/\d+\/\1)?$/.test(raw))return raw
   return embedURL(raw)
 }
+
+// This official click-to-play page is distinct from a media URL.
+export function embeddedFilm(value){
+ const page=browserPlayer(value)
+ return page.startsWith('https://uqload.vc/e/')?page:''
+}

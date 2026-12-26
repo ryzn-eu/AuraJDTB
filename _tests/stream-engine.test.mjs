@@ -188,3 +188,28 @@ test('Rendering a Eurostream episode card must not request playback hosts',async
  assert.equal(r.info.episodeTitle,'Pilot')
  assert.equal(fetch.mock.callCount(),0)
 })
+test('The official player is limited to a published movie, not arbitrary embeds or a challenge',async t=>{
+ const {playback}=await import('../_worker/playback.mjs')
+ const {resolveAll}=await import('../_worker/episodes.mjs')
+ const {embeddedFilm}=await import('../players.mjs')
+ const page='https://uqload.vc/e/abcdefghijkl'
+ for(const invalid of [page+'?next=1',page+'#ad',page.replace('.vc','.vc.example.org'),'https://vixsrc.to/movie/42/'])assert.equal(embeddedFilm(invalid),'')
+ let challenge=false
+ t.mock.method(globalThis,'fetch',async()=>new Response('<style>.grecaptcha-badge{display:none}</style><form><input name="'+(challenge?'captcha':'file_code')+'"></form>'))
+ for(challenge of [false,true]){
+   const ctx=context()
+   ctx.inlinePlayer=true
+   const data=await resolveAll([page],ctx)
+   const result=await playback({...data,provider:'guardaplay.autos'},root,'',ctx)
+   assert.equal(result.inline,challenge?undefined:page)
+   assert.deepEqual(result.streams,[])
+ }
+})
+test('Additional channel roots allow title pages only',async()=>{
+ const {source}=await import('../_worker/sites.mjs')
+ for(const url of ['https://ad.altadefinizionex.bid/film/123-test.html','https://sc.streaming-community.report/titles/123-test']){
+   assert.equal(source(url)?.href,url)
+   assert.equal(source(url+'?url=other'),undefined)
+   assert.equal(source(new URL('/login',url).href),undefined)
+ }
+})

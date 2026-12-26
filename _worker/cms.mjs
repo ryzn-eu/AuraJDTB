@@ -271,6 +271,7 @@ export default {
         const attempts=[]
         const session=context({signal:req.signal,report:row=>attempts.push(safeAttempt(row))})
         session.expand=params.get('expand')==='1'
+        session.inlinePlayer=params.get('player')==='39'
         return await media(env.DB,params,async(data,status)=>{
           if(status)return reply(data,status)
           const result=candidates(await playback(data,origin,env.UQLOAD_API_KEY,session))

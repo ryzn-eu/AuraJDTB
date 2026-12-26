@@ -307,7 +307,8 @@ async function movieLinks(i,requested,signal,session){
  const queueSize=queue.length
  await Promise.all(Array.from({length:Math.min(4,queueSize)},worker))
  const result=responses.find(r=>r.streams?.length)||responses.find(r=>r.playbackStatus==='preview')||responses.find(r=>r.externalPlayer)||responses[0]||data
- const {videoURL}=await import('./players.mjs?v=studio39')
+ const {videoURL,embeddedFilm}=await import('./players.mjs?v=studio39')
+ if(session&&!key)session.inline=responses.filter(r=>r.provider==='guardaplay.autos').map(r=>embeddedFilm(r.inline)).find(Boolean)
  const backup=!key?data.streams||[]:[]
  const urls=[...new Set([...direct,...responses.flatMap(r=>r.streams||[]),...backup].map(videoURL).filter(Boolean))]
  return {urls,key,result}
