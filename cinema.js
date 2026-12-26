@@ -327,8 +327,8 @@ async function openFilm(i,key,external=false){
  external=external||!!((item.providerAdded||item.linked)&&!item.ready)
  const url=external&&providerLink(item)
  if(external&&!url)return notice('Disponibilità da verificare.')
- // One check for every on-demand entry point, including retries and alternative sources.
- if(!item.station&&(window.auraSession?.requirePlayer||window.AuraTvNative)){
+ // Native hosts own playback. Browser helpers only assist with external return.
+ if(!item.station&&(external||window.AuraTvNative)){
    const fromSheet=story.open,fromView=view
    const current=()=>launch===launchTicket&&item===additions.get(i)&&fromView===view&&
      fromSheet===story.open&&(!fromSheet||sheetState?.i===i)

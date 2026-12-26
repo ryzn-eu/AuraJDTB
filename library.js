@@ -182,9 +182,10 @@ function returnState(){
 }
 // Some app shells discard the browsing context or omit the fragment on return.
 // Reopen the last sheet once, only for this account and an unqualified home URL.
+function installedAura(){return matchMedia('(display-mode: standalone)').matches||!!navigator.standalone}
 function pendingFilm(){
  if(location.hash)return location.hash.match(/^#film\/([a-z0-9-]{1,60})$/)?.[1]
- if(location.pathname!=='/'||location.search)return
+ if(!installedAura()||location.pathname!=='/'||location.search)return
  try{
    const key=returnKey()+':resume'
    const last=JSON.parse(localStorage.getItem(key)||'null')
@@ -216,7 +217,7 @@ function rememberFilm(m){
    sessionStorage.setItem(returnKey(),JSON.stringify(previous))
    if(archiveDone&&archiveVersion)sessionStorage.setItem(returnKey()+':cards',JSON.stringify({version:archiveVersion,cards:archiveRows}))
  }catch{/* Storage may be disabled or full. The film ID remains in history. */}
- try{localStorage.setItem(returnKey()+':resume',JSON.stringify({id,saved:previous.saved}))}catch{}
+ if(installedAura())try{localStorage.setItem(returnKey()+':resume',JSON.stringify({id,saved:previous.saved}))}catch{}
  try{history.replaceState(history.state,'','#film/'+id)}catch{}
  return true
 }
@@ -227,8 +228,8 @@ function openProvider(m){
  try{
    // In a preview frame a _self navigation would put the player inside an
    // iframe, which the provider forbids. Never request a new tab or window.
-   if(window===window.top)location.assign(url)
-   else window.top.location.href=url
+   if(window!==window.top)throw Error('embedded')
+   location.assign(url)
  }catch{
    notice('Apri Aura nel browser per avviare il film nella stessa scheda.')
  }

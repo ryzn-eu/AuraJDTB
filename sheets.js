@@ -91,6 +91,27 @@ function filmActions(i,sheet,episode){
  if(m.noPlayer||m.providerAdded||m.linked)return '<span role="status">Riproduzione non disponibile</span>'
  return play
 }
+function returnHelp(m){
+ if(!providerLink(m)||window.AuraTvNative)return ''
+ if(window.top!==window&&/^[a-z0-9-]{1,60}$/.test(m.playId)){
+   return '<div class="returnHelp"><a href="/#film/'+m.playId+'" target="_blank" rel="noopener noreferrer">Apri questa scheda nel browser</a> per usare Rakuten TV.</div>'
+ }
+ const ua=navigator.userAgent
+ const mobile=/Android|iPhone|iPad|iPod/.test(ua)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1
+ const firefox=/Firefox\//.test(ua)
+ const helper=firefox||!mobile&&/Chrome\//.test(ua)
+ const store=firefox?'https://addons.mozilla.org/it/firefox/addon/tampermonkey/':
+   'https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo'
+ const app=installedAura()
+ const help=app?'Chiudi la finestra di Rakuten TV o usa Indietro per tornare al film.':
+   'Per tornare qui da Rakuten TV usa '+(mobile?'il gesto o il tasto Indietro.':'Indietro nel browser.')
+ return '<div class="returnHelp">'+help+(helper&&!app?
+   '<details><summary>Freccia Aura TV facoltativa</summary>Per tornare anche dalla Home di Rakuten TV, installa '+
+   '<a href="'+store+'" target="_blank" rel="noopener noreferrer">Tampermonkey</a>, poi '+
+   '<a href="/aura-return.user.js" target="_blank" rel="noopener noreferrer">aggiungi Torna ad Aura TV</a> e ricarica Aura. '+
+   (firefox?'':'In Chrome potrebbe essere necessario consentire gli script utente nei dettagli di Tampermonkey. ')+
+   'Lo script ricorda il film in questa scheda per un massimo di sei ore.</details>':'')+'</div>'
+}
 function heroHTML(i,sheet=false,episode=''){
  if(i==null||i<0)return '<div class="hero"><div id="spot" class="copy"><h1 class="storyTitle">Aura TV</h1><button class="btn hot primary" data-nav="Serie TV">Esplora serie TV</button></div><div class="slides" id="dots" hidden></div></div>'
  const m=additions.get(i),title=films[i][0],logo=m.seriesID===36672
@@ -109,7 +130,7 @@ function heroHTML(i,sheet=false,episode=''){
    (logo?pictureTag(seriesRoot+'bg3.jpg','wordmark','',title):'<h1 class="storyTitle">'+escapeTV(title)+'</h1>')+
    '<div class="meta">'+meta+'</div>'+(summary?'<p class="syn">'+escapeTV(summary)+'</p>':'')+credits+
    '<div class="action" '+(sheet?'id="episodeBox"':'')+'>'+filmActions(i,sheet,episode)+
-   (sheet?'':'<button class="btn" data-film="'+i+'">'+icon('info')+'Dettagli</button>')+saveButton(i)+(sheet&&!m.comingSoon&&m.pending&&isShow(i)?saveButton(i,true):'')+'</div></div>'+
+   (sheet?'':'<button class="btn" data-film="'+i+'">'+icon('info')+'Dettagli</button>')+saveButton(i)+(sheet&&!m.comingSoon&&m.pending&&isShow(i)?saveButton(i,true):'')+'</div>'+(sheet?returnHelp(m):'')+'</div>'+
    (sheet?'':'<div class="slides" id="dots"'+(feature.length<2?' hidden':'')+'>'+feature.map((n,k)=>'<button data-slide="'+k+'" class="'+(k===slide?'active':'')+'" aria-pressed="'+(k===slide)+'" aria-label="'+escapeTV(films[n][0])+'"></button>').join('')+'</div>')+'</div>'
 }
 let sheetState,episodeObserver

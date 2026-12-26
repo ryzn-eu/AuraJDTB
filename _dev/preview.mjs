@@ -8,6 +8,8 @@ import {catalogueService} from '../_worker/cms.mjs'
 import {localDB} from './sqlite.mjs'
 const {db}=localDB(process.argv[2])
 const installer=extensionZip(dirname(process.argv[2]),process.env.CODEX_PREVIEW_HOST)
+const origin=process.env.CODEX_PREVIEW_HOST?'https://'+process.env.CODEX_PREVIEW_HOST:'http://127.0.0.1:3000'
+const helper=readFileSync('aura-return.user.js','utf8').replaceAll('https://www.auratv.it',origin)
 const env={DB:db,viewer:{external:false},RAKUTEN_CATALOG:'enabled'}
 const ctx={waitUntil(task){task.catch(()=>{})}}
 const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript',
@@ -16,12 +18,12 @@ const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs
 const app=readFileSync('index.html','utf8')
 const main=app.split('<template id="cinemaApp">')[1].split('</template>')[0]
 const head=app.split('</head>')[0].replace(/<script[\s\S]*?<\/script>/g,'').replace(/access\.css[^"]*/,'cinema.css')
-const scripts=['preview','posters','library','sheets','cinema','navigation']
+const scripts=['preview','install','posters','library','sheets','cinema','navigation']
 const html=head+'</head><body>'+main+scripts.map(f=>'<script src="/'+f+'.js"></script>').join('')+'</body></html>'
 const bootstrap=`
 window.auraSession={
  auth:{app:{options:{projectId:'private-cloud'}}},user:{uid:'owner'},
- requirePlayer:true,extensionId:${JSON.stringify(extensionId)},
+ extensionId:${JSON.stringify(extensionId)},
  api(url,options){
    const u=new URL(url,location.href)
    if(u.origin==='https://aura-tv-cms.dev-ryzn.workers.dev')return fetch('/api'+u.pathname+u.search,options)
@@ -30,7 +32,7 @@ window.auraSession={
  }
 }
 `
-const allowed=/^\/(?:assets\/[a-zA-Z0-9_./-]+|(?:posters|library|sheets|cinema|navigation)\.js|(?:stream-engine|stream-player|players)\.mjs|cinema\.css|stations\.json|manifest\.webmanifest)$/
+const allowed=/^\/(?:assets\/[a-zA-Z0-9_./-]+|(?:install|posters|library|sheets|cinema|navigation)\.js|(?:stream-engine|stream-player|players)\.mjs|cinema\.css|stations\.json|manifest\.webmanifest)$/
 const server=createServer(async(req,res)=>{
  res.setHeader('Cache-Control','private, no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
@@ -52,6 +54,7 @@ const server=createServer(async(req,res)=>{
    if(path==='/')return send(200,'text/html; charset=utf-8',html)
    if(path==='/preview.js')return send(200,types['.js'],bootstrap)
    if(path==='/playback-host.mjs')return send(200,types['.mjs'],readFileSync('playback-host.mjs'))
+   if(path==='/aura-return.user.js')return send(200,types['.js'],helper)
    if(path==='/AuraTv.zip'){
      res.setHeader('Content-Disposition','attachment; filename="AuraTv.zip"')
      return send(200,'application/zip',installer)
