@@ -1,0 +1,190 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
+import {readFileSync} from 'node:fs'
+import {lookup,describe,backoff,visible,classify,titleKey} from '../stream-engine.mjs'
+import {extractors,direct} from '../_worker/episodes.mjs'
+import {context,registry} from '../_worker/extractors.mjs'
+import {manage,parse,default as app} from '../_worker/cms.mjs'
+import {safeAttempt} from '../_worker/diagnostics.mjs'
+import {prepareStreams} from '../_worker/playback.mjs'
+const root='https://media.example.org/'
+const local=()=>{
+ const sqlite=new DatabaseSync(':memory:')
+ sqlite.exec(readFileSync(new URL('../_worker/schema.sql',import.meta.url),'utf8'))
+ return {prepare(sql){
+   const stmt=sqlite.prepare(sql)
+   let args=[]
+   return {bind(...values){args=values;return this},run:()=>stmt.run(...args),first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)})}
+ }}
+}
+const films=async DB=>(await (await app.fetch(new Request(root+'films'),{DB},{waitUntil(){}})).json()).films
+
+test('Language filters separate subs, dub and multi with explicit audio',()=>{
+ assert.equal(classify({title:'Serie (SUB-ITA)'}),'SUB ITA')
+ assert.equal(classify({title:'Serie (ITA)'}),'ITA')
+ assert.equal(classify({title:'Serie'}),'UNKNOWN')
+ assert.equal(classify({title:'Serie',audioLanguage:'ja'}),'JAP')
+ assert.equal(visible({title:'Show [SUB ITA]'},'dub'),false)
+ assert.equal(visible({language:'MULTI'},'dub'),false)
+ assert.equal(visible({language:'MULTI',audioLanguage:'ja,it'},'dub'),true)
+ assert.equal(visible({title:'Anime',subtitleLanguage:'it'},'sub'),true)
+ assert.equal(visible({title:'Anime',subtitleLanguage:'it'},'italian'),true)
+ assert.equal(visible({title:'Anime',subtitleLanguage:'it'},'dub'),false)
+})
+test('Playlist filter survives publication and synchronization, hidden ID is not playable',async t=>{
+ const db=local()
+ const movies=[{title:'La serie (ITA)',url:root+'it.mp4'},{title:'La serie (SUB ITA)',url:root+'sub.mp4'}]
+ const {id}=await manage(db,'save',{name:'Catalogo',url:root+'a.json',movies,languageFilter:'dub'})
+ await manage(db,'publish',{id,publish:true})
+ assert.deepEqual((await films(db)).map(f=>f.language),['ITA'])
+ const review=await manage(db,'review',{id})
+ assert.equal(review.movies.length,2)
+ const req=new Request(root+'media?id='+review.movies[1].playId)
+ assert.equal((await app.fetch(req,{DB:db},{})).status,404)
+ t.mock.method(globalThis,'fetch',async()=>Response.json(movies))
+ await manage(db,'sync',{id})
+ assert.equal((await films(db)).length,1)
+ await manage(db,'language',{id,filter:'sub'})
+ assert.deepEqual((await films(db)).map(f=>f.language),['SUB ITA'])
+ await manage(db,'language',{id,filter:'all'})
+ assert.equal((await films(db)).length,2)
+ await assert.rejects(manage(db,'language',{id,filter:'bad'}))
+})
+test('Canonical episode labels, same-year aliases, ambiguous remakes and languages',async()=>{
+ assert.equal(titleKey('Grey’s Anatomy'),titleKey('Greys Anatomy'))
+ const rows=['Serie S01E01','Serie · 1x01','Serie · 2x01'].map((title,i)=>({title,url:root+i+'.mp4'}))
+ const {movies}=parse(JSON.stringify(rows))
+ assert.equal(movies.length,2)
+ assert.equal(movies[0].streams.length,2)
+ const db=local()
+ for(const [i,year] of ['2005','','2019'].entries()){
+   const {id}=await manage(db,'save',{name:'Lista',movies:[{year,title:i?'Greys Anatomy':'Grey’s Anatomy',url:root+i+'.mp4'}]})
+   await manage(db,'publish',{id,publish:true})
+   if(i===1)assert.equal((await films(db))[0].streams.length,2)
+ }
+ assert.equal((await films(db)).length,3)
+})
+test('DASH, WebM, HLS and MP4 candidates never mark playback on URL alone',()=>{
+ for(const [ext,fmt] of Object.entries({mpd:'DASH',m3u8:'HLS',mp4:'MP4',webm:'WebM'})){
+   const url=root+'title.'+ext
+   assert.equal(parse(url).movies[0].url,url)
+   const result=describe(url)
+   assert.equal(result.format,fmt)
+   assert.equal(result.state,'candidate')
+   assert.equal(result.compatible,null)
+ }
+ assert.deepEqual(direct(JSON.stringify({dash:{url:'show.mpd'}}),root),[root+'show.mpd'])
+ for(const link of ['blob:https://example.org/a','https://example.org/player.html','data:video/mp4,'])assert.throws(()=>describe(link))
+ assert.equal(describe(root+'a.mp4?exp=1700000000').expires,1700000000000)
+})
+test('Lookup does not repeat 403/404 or long Retry-After, retries 503 once, aborts backoff',async t=>{
+ const calls=[]
+ t.mock.method(globalThis,'fetch',async url=>{
+   calls.push(url)
+   return new Response(null,{status:Number(new URL(url).pathname.slice(1)),headers:{'Retry-After':url.endsWith('429')?'60':'0'}})
+ })
+ for(const status of [403,404,429,503])assert.equal((await lookup(root+status)).status,status)
+ assert.deepEqual(calls.map(x=>+x.slice(root.length)),[403,404,429,503,503])
+ assert.equal(backoff(429,'2'),2000)
+ assert.equal(backoff(429,new Date(10000).toUTCString(),0),null)
+ const c=new AbortController()
+ const pending=lookup(root+'500',{signal:c.signal})
+ setTimeout(()=>c.abort(),20)
+ await assert.rejects(pending,{name:'AbortError'})
+ assert.equal(calls.length,6)
+})
+test('Shared extractor concurrency, cancellation and duplicate registry IDs',async t=>{
+ for(const id of ['GuardaPlay','Eurostream','AnimeWorld','AnimeSaturn','Uqload','VixSrc','direct','public-player'])assert.ok(extractors.ids.includes(id))
+ const a={id:'a',supports:()=>true,resolve:()=>({})}
+ assert.throws(()=>registry([a,a]))
+ let active=0,peak=0
+ const c=new AbortController()
+ t.mock.method(globalThis,'fetch',async()=>{
+   peak=Math.max(peak,++active)
+   await new Promise(resolve=>setTimeout(resolve,10))
+   active--
+   return new Response(null)
+ })
+ const ctx=context({signal:c.signal})
+ await Promise.all(Array.from({length:12},(_,i)=>ctx.request(root+i)))
+ assert.equal(peak,4)
+ c.abort()
+ await assert.rejects(ctx.request(root+'cancel'),{name:'AbortError'})
+})
+test('D1 records staff checks only, no raw links, no publication of private drafts',async()=>{
+ const db=local()
+ const {id}=await manage(db,'save',{name:'Draft',movies:[{title:'Film',url:root+'f.mpd'}]})
+ const {playId}=(await manage(db,'review',{id})).movies[0]
+ const data={id,playId}
+ for(const action of ['history','diagnose','record','language']){
+   const response=await app.fetch(new Request(root+'admin/'+action,{method:'POST'}),{DB:db},{})
+   assert.equal(response.status,403)
+ }
+ const diagnosis=await manage(db,'diagnose',data)
+ assert.equal(diagnosis.streams[0].format,'DASH')
+ assert.equal(diagnosis.state,'candidate')
+ const attempt={url:root+'f.mpd?token=redacted',host:'media.example.org',extractor:'direct',ms:32,http:403,state:'denied'}
+ assert.equal(safeAttempt({...attempt,host:attempt.url}).host,'')
+ await manage(db,'record',{...data,attempts:[attempt]})
+ const {history}=await manage(db,'history',data)
+ assert.equal(history[0].attempts[0].state,'denied')
+ assert.doesNotMatch(JSON.stringify(history),/token|https|redacted/)
+ assert.deepEqual(await films(db),[])
+ await assert.rejects(manage(db,'diagnose',{...data,key:'bad'}))
+})
+test('A denied playlist is dropped before initiating a second browser request',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:403}))
+ const r=await prepareStreams({streams:[root+'denied.m3u8',root+'backup.mp4']})
+ assert.deepEqual(r.streams,[root+'backup.mp4'])
+})
+test('Public Play only logs resolver evidence under a server-selected episode',async()=>{
+ const db=local(),tasks=[]
+ const {id}=await manage(db,'save',{name:'Film',movies:[{title:'Demo',url:root+'f.mp4'}]})
+ await manage(db,'publish',{id,publish:true})
+ const {playId}=(await films(db))[0]
+ const response=await app.fetch(new Request(root+'media?id='+playId+'&key=S6%20E8',{method:'POST',headers:{Origin:'https://www.auratv.it'}}),{DB:db},{waitUntil:t=>tasks.push(t)})
+ await Promise.all(tasks)
+ assert.equal(response.status,200)
+ const {history}=await manage(db,'history',{id,playId})
+ assert.equal(history[0].scope,'resolver')
+ assert.equal(history[0].episode,'')
+ assert.equal(history[0].attempts.at(-1).state,'candidate')
+ assert.doesNotMatch(JSON.stringify(history),/f\.mp4|https|playing/)
+})
+test('GuardaPlay follows only numbered options carrying the exact body post ID and film type',async t=>{
+ const db=local(), calls=[]
+ const page='https://guardaplay.autos/movies/movie/'
+ const frame=(n,id=42,type=1,extra='')=>'<iframe data-src="/?trembed='+n+'&#038;trid='+id+'&#038;trtype='+type+extra+'"></iframe>'
+ t.mock.method(globalThis,'fetch',async url=>{
+   calls.push(url)
+   if(url===page)return new Response('<body class="single postid-42">'+frame(0)+frame(0)+frame(1)+frame(2,43)+frame(3,42,2)+frame(4,42,1,'&next=bad')+'</body>')
+   if(url.endsWith('trembed=0&trid=42&trtype=1'))return new Response('<iframe src="https://uqload.vc/e/abcdefghijkl"></iframe>')
+   if(url.endsWith('trembed=1&trid=42&trtype=1'))return new Response('<iframe src="https://vixsrc.to/movie/42/"></iframe>')
+   if(url.includes('uqload.vc'))return new Response('<form><input name="captcha"></form>')
+   if(url.includes('vixsrc.to'))return Response.json({sources:[{url:root+'movie.mpd'}]})
+   throw Error('unexpected target')
+ })
+ const {id}=await manage(db,'save',{name:'Film',cards:[{page,title:'Film'}]})
+ await manage(db,'publish',{id,publish:true})
+ const playId=(await manage(db,'review',{id})).movies[0].playId
+ const get=path=>app.fetch(new Request(root+'media?id='+playId+path,{method:path.includes('details')?'GET':'POST',headers:{Origin:'https://www.auratv.it'}}),{DB:db},{})
+ const listing=await (await get('&details=1')).json()
+ assert.deepEqual(listing.streams,[])
+ assert.deepEqual(calls,[page])
+ const resolved=await (await get('&expand=1')).json()
+ assert.equal(resolved.extractor,'GuardaPlay')
+ assert.equal(resolved.blocked,true)
+ assert.equal(resolved.candidates[0].format,'DASH')
+ assert.deepEqual(resolved.streams,[root+'movie.mpd'])
+ assert.equal(calls.filter(s=>s.includes('trembed')).length,2)
+ assert.equal(calls.filter(s=>s.includes('uqload.vc')).length,1)
+ assert.equal(calls.length,6)
+})
+test('Rendering a Eurostream episode card must not request playback hosts',async t=>{
+ const {discover}=await import('../_worker/episodes.mjs')
+ const fetch=t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:403}))
+ const r=await discover('1x01 Pilot <a href="https://clicka.cc/path">film</a>',new URL('https://eurostream.buzz/serie/'),'S1 E1','auto','info')
+ assert.equal(r.info.episodeTitle,'Pilot')
+ assert.equal(fetch.mock.callCount(),0)
+})

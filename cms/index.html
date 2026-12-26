@@ -8,7 +8,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Aura TV · Gestione liste</title>
 <link rel="icon" href="../assets/aura.svg" type="image/svg+xml">
-<link rel="stylesheet" href="cms.css?v=staff18">
+<link rel="stylesheet" href="cms.css?v=staff39">
 </head>
 <body>
 <header><a href="/"><img src="../assets/aura.svg" alt="" width="42" height="42">Aura TV</a><span>Studio</span><button id="logout" hidden>Esci</button></header>
@@ -41,6 +41,12 @@
    <option value="radio">Radio · M3U</option></select></label>
    <p id="format">Uno o più indirizzi HTTPS di cataloghi, uno per riga, oppure una lista di link video diretti.</p>
    <p id="webNote">Incolla un canale per riga. Salva la bozza e premi Pubblica per mostrare i titoli in home. Il controllo cerca link sul film o sul primo episodio della serie. Una scheda può essere salvata anche senza video. I siti esterni possono rendere il video indisponibile.</p><label class="row" id="channelsAuto" hidden><input type="checkbox" id="autoWeb">Aggiungi automaticamente i nuovi titoli di questi canali ogni 6 ore, conservando i precedenti</label>
+   <label id="languageRow">Lingua della lista<select id="language">
+    <option value="all">Tutte le lingue</option>
+    <option value="dub">Solo doppiaggio italiano</option>
+    <option value="italian">Italiano e sottotitoli italiani</option>
+    <option value="sub">Solo sottotitoli italiani</option>
+   </select></label>
    <label>Nome della raccolta<input id="name" required maxlength="80" placeholder="Es. Nuove uscite"></label>
    <div class="modes">
     <button type="button" data-tab="paste" aria-pressed="true">Incolla</button>
@@ -55,8 +61,8 @@
    </div>
    <details><summary>Formati e limiti</summary>
     <p>Massimo 1.000 voci e 1,5 MB per lista. Il catalogo accetta video diretti HTTPS e indirizzi di player incorporabili supportati. Un flusso HLS .m3u8 va inserito come singola voce in una lista. Per HLS il server deve consentire la riproduzione da Aura TV.</p>
-    <p>Le liste Veezie.st possono indicare fino a 24 fonti HTTPS pubbliche per volta. Sono compatibili le pagine con video diretti o dati strutturati, i cataloghi JSON e le liste dirette. Le verifiche interattive si completano sul sito del fornitore nel riquadro del player, se consente di essere incorporato.</p>
-    <p>Per un catalogo JSON usa un array di oggetti. I campi sono title, url, poster, year, genre e director. In M3U puoi usare tvg-logo, tvg-year e group-title.</p>
+    <p>Le liste Veezie.st possono indicare fino a 24 fonti HTTPS pubbliche per volta. Sono compatibili le pagine con video diretti o dati strutturati, i cataloghi JSON e le liste dirette. Il player verifica i flussi diretti. Una pagina esterna non conferma la riproduzione.</p>
+    <p>Per un catalogo JSON usa un array di oggetti. I campi sono title, url, poster, year, genre, director, language, audioLanguage e subtitleLanguage. Usa ITA, SUB ITA, JAP, MULTI o UNKNOWN. In M3U puoi usare tvg-logo, tvg-year e group-title.</p>
     <p>I link a film e copertine diventano pubblici. Non inserire password o token nei link. Le voci con URL uguale vengono unite.</p>
    </details>
    <button class="primary" type="submit">Controlla e mostra anteprima</button>
@@ -74,5 +80,5 @@
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script defer src="../firebase-config.js"></script>
-<script defer src="cms.js?v=studio37"></script>
+<script defer src="cms.js?v=studio39"></script>
 </body></html>

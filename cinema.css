@@ -407,3 +407,7 @@ button.tile{min-width:0}
 #detail.movie.large #status{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(90%,32rem);margin:0;text-align:center;padding:1.2rem;background:#11131bea;border-radius:1rem}
 #detail.movie.large #status button{width:auto;margin:1rem .35rem 0}
 #detail.movie.large #status:not(:has(button)){pointer-events:none}
+
+#tracks{display:flex;gap:.45rem;pointer-events:auto}
+#tracks select{max-width:23vw;background:#18181f;color:white;border:1px solid #ffffff50;border-radius:.5rem;padding:.5rem}
+#detail.movie.large .quiet #tracks{pointer-events:none}

@@ -55,3 +55,11 @@ input,textarea,select{background:#0b121e;border-color:#344258}
 #library button{padding:9px 12px;margin-left:8px;font-size:14px}
 #library small{grid-column:1/-1;color:#acc4db}
 #library a{text-transform:capitalize}
+
+#sources article,.diagnostics{min-width:0;overflow-wrap:anywhere}
+#sources article>button{margin:.45rem .45rem .45rem 0}
+#sources article select{width:100%;max-width:100%;min-width:0;text-overflow:ellipsis}
+.diagnostics{margin-top:1rem;border-top:1px solid #ffffff30;padding-top:1rem}
+.diagnostics .actions,.diagnostics select{margin-bottom:.75rem}
+.diagnostics ol{padding-left:1.3rem;max-height:18rem;overflow:auto}
+.diagnostics li{font-size:.875rem;line-height:1.5;margin:.4rem 0}

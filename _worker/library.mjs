@@ -1,3 +1,5 @@
+import {classify,visible,describe,pool} from '../stream-engine.mjs'
+import {context} from './extractors.mjs'
 import {web} from './catalog.mjs'
 import {source,readChannel,alternateSeries,euroSeries,channelRoot} from './sites.mjs'
 import {combine,plain} from './metadata.mjs'
@@ -56,12 +58,12 @@ export async function refreshDetails(db,rows){
 export function orderedEmbeds(links){
   return [...new Set(links.map(browserPlayer).filter(Boolean))].slice(0,12)
 }
-export async function media(db,params,reply){
+export async function media(db,params,reply,ctx=context()){
   const id=params.get('id'),index=params.get('episode'),label=params.get('key')
   const variant=params.get('variant')||'0',info=params.get('info')==='1'
   if(!/^(?:[0-2]|auto)$/.test(variant)||!/^[a-f0-9-]{36}$/.test(id)||index!==null&&!/^\d{1,3}$/.test(index)||
      label!==null&&!/^S\d{1,3} E\d{1,4}$/.test(label)||label!==null&&index!==null)return reply({},400)
-  const row=await db.prepare(`SELECT m.value AS movie,
+  const row=await db.prepare(`SELECT s.id AS source_id,m.value AS movie,
     EXISTS (SELECT 1 FROM sources c,json_each(c.movies) n WHERE c.published=1
       AND json_extract(n.value,'$.page') LIKE 'https://guardoseries.autos/serie/%') AS alternate,
     EXISTS (SELECT 1 FROM sources c,json_each(c.movies) n WHERE c.published=1
@@ -70,25 +72,38 @@ export async function media(db,params,reply){
     AND json_extract(m.value,'$.playId')=? LIMIT 1`).bind(id).first()
   if(!row)return reply({},404)
   const film=JSON.parse(row.movie)
+  if(!visible(film))return reply({},404)
+  ctx.filter=film.languageFilter||'all'
+  ctx.source={id:row.source_id,playId:film.playId}
+  const catalog=params.get('details')==='1'&&!info&&index===null&&label===null
+  const result=await resolveFilm(film,{variant,info,index,label,row,catalog},ctx)
+  return reply(result)
+}
+
+export async function resolveFilm(film,{variant='auto',info=false,index=null,label=null,row={},catalog=false},ctx){
+  const metadata={language:classify(film),provider:film.page?new URL(film.page).hostname:'CMS'}
+
   if(!film.page){
+    if(catalog)return metadata
     const links=film.streams||[film.url]
-    const result=await resolveAll(links)
-    return reply({...result,embeds:orderedEmbeds(result.embeds)})
+    const result=await resolveAll(links,ctx)
+    return {...metadata,...result,embeds:orderedEmbeds(result.embeds)}
   }
   const title=plain(film.title)
-  const mode=info?'info':''
+  const mode=info?'info':catalog?'catalog':''
   const reverse=row.euro&&film.page.startsWith(guard)&&!info
-  const other=key=>safe(reverse?euroSeries(title,key,variant==='auto'?variant:Number(variant),film.year):alternateSeries(title,key,mode,film.year))
-  const useOther=reverse||exact(film,row.alternate)&&variant!=='1'
+  const other=key=>safe(reverse?euroSeries(title,key,variant==='auto'?variant:Number(variant),film.year,ctx):alternateSeries(title,key,mode,film.year,ctx))
+  const useOther=!info&&(reverse||exact(film,row.alternate)&&variant!=='1')
   const selector=label??(index===null?null:Number(index))
   const [result,parallel]=await Promise.all([
-    safe(readChannel(film.page,selector,variant==='auto'?variant:Number(variant),'',mode)),
+    safe(readChannel(film.page,selector,variant==='auto'?variant:Number(variant),'',mode,film.year,ctx)),
     useOther&&index===null?other(selector):null
   ])
   const second=parallel||(useOther&&result.episode&&result.languages?.[Number(variant)]!=='SUB ITA'?await other(result.episode):{})
   const labels=result.episodes||second.episodes?
     [...new Set([...(result.episodes||[]),...(second.episodes||[])])].sort((a,b)=>a.localeCompare(b,'it',{numeric:true})):undefined
-  return reply({
+  return {
+    ...metadata,episode:result.episode||second.episode,extractor:result.extractor||second.extractor,
     matchStatus:useOther?(second.matchStatus||((second.episode||second.episodes)?'matched':second.issue||second.unavailable?'unavailable':'no-match')):undefined,
     episodes:labels,titles:{...second.titles,...result.titles},info:joined(result.info||{},second.info||{}),
     embeds:orderedEmbeds([...(result.embeds||[]),...(second.embeds||[])]),
@@ -97,7 +112,10 @@ export async function media(db,params,reply){
     externalPlayer:!!(result.externalPlayer||second.externalPlayer),
     maintenance:!!(result.maintenance||second.maintenance),
     unavailable:!!(result.issue||result.unavailable||second.unavailable)
-  })
+  }
+}
+export function candidates(data){
+  return {...data,candidates:(data.streams||[]).filter(videoURL).map(url=>describe(url,data.provider,data.language))}
 }
 export function webCards(cards){
   const used=new Set(),movies=[]
@@ -106,17 +124,17 @@ export function webCards(cards){
     if(!page||page.pathname==='/'||page.pathname==='/guarda-film-streaming-ita/'||!title||used.has(page.href))continue
     used.add(page.href)
     const poster=web(entry.poster)
-    movies.push({kind:'film',pending:true,title,page:page.href,poster,year:'',genre:'Videoteca',
+    movies.push({kind:'film',pending:true,title,page:page.href,poster,language:classify({...entry,title}),year:plain(entry.year,4),genre:'Videoteca',
       series:entry.series===true||page.pathname.startsWith('/play/')||page.pathname.startsWith('/anime/')||page.pathname.startsWith('/serie/')||page.pathname.startsWith('/serie-tv/')})
   }
   return movies
 }
 export async function renewWeb(roots,old){
-  const updates=await Promise.allSettled(roots.map(async url=>{
+  const updates=await pool(roots,4,async url=>{
     const result=await readChannel(url)
     if(!result.titles?.length)throw Error('Canale non disponibile.')
     return webCards(result.titles)
-  }))
+  })
   const fresh=new Map(updates.flatMap(r=>r.status==='fulfilled'?r.value:[]).map(m=>[m.page,m]))
   if(!fresh.size)throw Error('Canali non disponibili.')
   const failed=updates.filter(r=>r.status==='rejected').length

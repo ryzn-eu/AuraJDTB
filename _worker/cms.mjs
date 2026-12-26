@@ -1,5 +1,8 @@
+import {groupKey,filters,visible,classify} from '../stream-engine.mjs'
+import {context} from './extractors.mjs'
+import {diagnostics,recordResolution,safeAttempt} from './diagnostics.mjs'
 import {staffPreview,readChannel,channelRoot} from './sites.mjs'
-import {cover,media,webCards,renewWeb,refreshDetails} from './library.mjs'
+import {cover,media,candidates,webCards,renewWeb,refreshDetails} from './library.mjs'
 import {playback} from './playback.mjs'
 import {plain} from './metadata.mjs'
 import {browserPlayer,videoURL} from '../players.mjs'
@@ -30,7 +33,7 @@ export async function allowed(header,key=keys){
 
 function assignIds(movies,previous=[]){
   const prior=new Map(previous.map(m=>[m.page||m.url,m]))
-  const identity=m=>plain(m.title).toLowerCase()+'|'+(m.year||'')
+  const identity=m=>groupKey(m)+'|'+(m.year||'')
   const unique=new Map()
   for(const old of previous)if(old.kind==='film'&&!old.page){
     const key=identity(old)
@@ -63,6 +66,7 @@ async function sync(db,row){
     const roots=row.url.startsWith('sites:')?row.url.slice(6).split(','):null
     const {movies,skipped,issue}=roots?await renewWeb(roots,old):await load(row.url,row.kind)
     assignIds(movies,old)
+    if(old[0]?.languageFilter)for(const m of movies)m.languageFilter=old[0].languageFilter
     await db.prepare('UPDATE sources SET movies=?,updated=?,checked=?,issue=? WHERE id=? AND updated=?')
       .bind(JSON.stringify(movies),time,time,issue||(skipped?skipped+' voci escluse':''),row.id,row.updated).run()
     return movies.length
@@ -87,7 +91,7 @@ export async function maintain(db){
 async function catalog(db,ctx){
   const {results}=await db.prepare('SELECT id,movies FROM sources WHERE published=1 ORDER BY updated DESC').all()
   const seen=new Set(),films=[],byTitle=new Map()
-  const entries=results.flatMap(row=>JSON.parse(row.movies))
+  const entries=results.flatMap(row=>JSON.parse(row.movies)).filter(m=>visible(m))
   // While metadata trickles in, mirrors of the same permalink must not split
   // into a film and a series. Never conflate remakes with conflicting years.
   const groups=new Map()
@@ -113,21 +117,34 @@ async function catalog(db,ctx){
       if(first&&!movie.firstEpisode)movie.firstEpisode=first.firstEpisode
     }
   }
+  const years=new Map()
+  for(const movie of entries){
+    if(movie.kind!=='film')continue
+    if(movie.page?.startsWith('https://guardoseries.autos/serie/'))movie.series=true
+    movie.title=plain(movie.title,160)
+    movie.language=classify(movie)
+    movie.year||=movie.title.match(/\(((?:19|20)\d\d)\)$/)?.[1]||''
+    const key=groupKey(movie)
+    if(!years.has(key))years.set(key,new Set())
+    if(movie.year)years.get(key).add(String(movie.year))
+  }
   for(const movie of entries){
       if(movie.directory)continue
-      if(movie.page?.startsWith('https://guardoseries.autos/serie/'))movie.series=true
+      delete movie.languageFilter
       delete movie.page
       if(movie.checkAfter&&(!movie.metaVersion||/altadefinizione|cb01/i.test(movie.description)))delete movie.description
       delete movie.metaVersion
       delete movie.checkAfter
-      movie.title=plain(movie.title,160)
+      if(movie.kind!=='film')movie.title=plain(movie.title,160)
       if(!movie.pending&&movie.kind==='film'&&movie.streams?.some(browserPlayer)){
         movie.streams=movie.streams.filter(videoURL)
         movie.url=movie.streams[0]
         movie.pending=true
       }
       if(movie.kind==='film'){
-        const key=movie.title.toLowerCase()+'|'+movie.year+'|'+!!movie.series
+        const group=groupKey(movie),known=years.get(group)
+        if(!movie.year&&known.size===1)movie.year=[...known][0]
+        const key=group+'|'+movie.year
         const first=byTitle.get(key)
         if(first){
           if(!first.poster)first.poster=movie.poster
@@ -154,10 +171,10 @@ async function catalog(db,ctx){
   const trending=totals.results.map(x=>x.film_id).filter(id=>published.has(id)).slice(0,10)
   return Response.json({films,trending},{headers:{...cors,'Cache-Control':'public, max-age=60'}})
 }
-export async function manage(db,route,data){
+export async function manage(db,route,data,options={}){
   if(route==='poster')return lookup(data.title,data.year).catch(()=>({}))
   if(route==='sources'){
-    const {results}=await db.prepare("SELECT id,name,json_array_length(movies) AS count,json_extract(movies,'$[0].kind') AS kind,published,auto,updated,issue,(url<>'' OR json_extract(movies,'$[0].page') IS NOT NULL) AS linked FROM sources ORDER BY updated DESC").all()
+    const {results}=await db.prepare("SELECT id,name,json_array_length(movies) AS count,coalesce(json_extract(movies,'$[0].languageFilter'),'all') AS languageFilter,json_extract(movies,'$[0].kind') AS kind,published,auto,updated,issue,(url<>'' OR json_extract(movies,'$[0].page') IS NOT NULL) AS linked FROM sources ORDER BY updated DESC").all()
     return {sources:results}
   }
   const kind=['tv','radio'].includes(data.kind)?data.kind:'film'
@@ -188,6 +205,10 @@ export async function manage(db,route,data){
     const link=roots.length&&roots.length<=24?'sites:'+roots.join(','):url
     if(!movies.length||movies.length>1000)fail('Salva da 1 a 1.000 titoli.')
     assignIds(movies)
+    if(kind==='film'&&data.languageFilter&&data.languageFilter!=='all'){
+      if(!filters.includes(data.languageFilter))fail('Filtro lingua non valido.')
+      for(const m of movies)m.languageFilter=data.languageFilter
+    }
     if(new TextEncoder().encode(JSON.stringify(movies)).length>1500000)fail('Dividi la lista in raccolte più piccole.')
     const time=Date.now(),id=crypto.randomUUID()
     await db.prepare('INSERT INTO sources (id,name,url,movies,published,auto,updated,checked) VALUES(?,?,?,?,0,?,?,?)')
@@ -197,6 +218,22 @@ export async function manage(db,route,data){
   if(typeof data.id!=='string'||data.id.length!==36)fail('Seleziona una fonte valida.')
   const row=await db.prepare("SELECT id,url,updated,json_extract(movies,'$[0].kind') AS kind FROM sources WHERE id=?").bind(data.id).first()
   if(!row)fail('Fonte non trovata.')
+  if(route==='language'||route==='diagnose'||route==='history'||route==='record'){
+    const {movies}=await db.prepare('SELECT movies FROM sources WHERE id=?').bind(row.id).first()
+    const items=JSON.parse(movies)
+    if(row.kind!=='film')fail('Seleziona una lista Cinema.')
+    if(route==='language'){
+      if(!filters.includes(data.filter))fail('Filtro lingua non valido.')
+      for(const movie of items)movie.languageFilter=data.filter
+      const result=await db.prepare('UPDATE sources SET movies=?,updated=? WHERE id=? AND movies=?')
+        .bind(JSON.stringify(items),Date.now(),row.id,movies).run()
+      if((result.meta?.changes??result.changes)===0)fail('Lista cambiata. Ricarica e riprova.')
+      return {visible:items.filter(m=>visible(m)).length}
+    }
+    const film=items.find(m=>m.playId===data.playId)
+    if(!film)fail('Titolo non presente nella lista.')
+    return diagnostics(db,route,data,film,{...options,origin})
+  }
   if(route==='review'){
     const source=await db.prepare('SELECT movies FROM sources WHERE id=?').bind(row.id).first()
     return {movies:JSON.parse(source.movies)}
@@ -220,6 +257,7 @@ export default {
   async scheduled(_event,env,ctx){ctx.waitUntil(maintain(env.DB))},
   async fetch(req,env,ctx){
     const route=new URL(req.url).pathname
+    if(route==='/version'&&req.method==='GET')return reply({engine:'AuraTV Stream Engine',version:39})
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors})
     try{
       if(route==='/guide'&&req.method==='GET')return await guide(req,ctx,cors)
@@ -230,16 +268,25 @@ export default {
         if(req.headers.get('Origin')!==origin)return reply({error:'Origine non valida.'},403)
         const params=new URL(req.url).searchParams
         if(params.has('info'))return reply({},400)
-        return await media(env.DB,params,async(data,status)=>reply(status?data:await playback(data,origin,env.UQLOAD_API_KEY),status))
+        const attempts=[]
+        const session=context({signal:req.signal,report:row=>attempts.push(safeAttempt(row))})
+        session.expand=params.get('expand')==='1'
+        return await media(env.DB,params,async(data,status)=>{
+          if(status)return reply(data,status)
+          const result=candidates(await playback(data,origin,env.UQLOAD_API_KEY,session))
+          if(!session.signal.aborted)ctx.waitUntil?.(recordResolution(env.DB,session.source,result,attempts)
+            .catch(()=>console.warn({event:'stream_check_failed'})))
+          return reply(result)
+        },session)
       }
-      if(route==='/media'&&req.method==='GET')return await media(env.DB,new URL(req.url).searchParams,reply)
+      if(route==='/media'&&req.method==='GET')return await media(env.DB,new URL(req.url).searchParams,reply,context({signal:req.signal}))
       if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx)
       if(!route.startsWith('/admin/'))return reply({error:'Percorso non valido.'},404)
       if(!await allowed(req.headers.get('Authorization')))return reply({error:'Accesso riservato all’account staff.'},403)
       if(req.method!=='POST'||!req.headers.get('Content-Type')?.startsWith('application/json'))return reply({error:'Richiesta non valida.'},400)
       let data
       try{data=JSON.parse(await bodyText(req,2000000))}catch{fail('Richiesta non valida o troppo grande.')}
-      return reply(await manage(env.DB,route.slice(7),data))
+      return reply(await manage(env.DB,route.slice(7),data,{signal:req.signal,apiKey:env.UQLOAD_API_KEY}))
     }catch(error){
       if(error instanceof Invalid)return reply({error:error.message},400)
       console.error({event:'catalog_error',type:error.name})

@@ -15,3 +15,13 @@ CREATE TABLE IF NOT EXISTS film_plays (
   plays INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY(day,film_id)
 );
+
+CREATE TABLE IF NOT EXISTS stream_checks (
+  source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+  play_id TEXT NOT NULL,
+  episode TEXT NOT NULL,
+  scope TEXT NOT NULL DEFAULT 'staff',
+  checked INTEGER NOT NULL,
+  attempts TEXT NOT NULL,
+  PRIMARY KEY(source_id, play_id, episode, scope)
+);

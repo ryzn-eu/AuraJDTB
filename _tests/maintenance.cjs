@@ -26,7 +26,7 @@ const second='https://mload.cam/?v=ValidId12'
   await p.waitForFunction(()=>values.length===1)
   await p.locator('#spot [data-start]').first().tap()
   await p.locator('#status button').waitFor()
-  assert.match(await p.locator('#status').innerText(),/manutenzione/)
+  assert.equal(await p.locator('#status').textContent(),'Video in manutenzione. Riprova')
   assert.equal(await p.locator('#detail iframe').count(),0)
   assert.equal(ctx.pages().length,1)
   assert.equal(await p.evaluate(()=>document.fullscreenElement?.id),'movieStage')

@@ -1,3 +1,4 @@
+import {classify,titleKey} from '../stream-engine.mjs'
 import {browserPlayer} from '../players.mjs'
 class Invalid extends Error{}
 const fail=message=>{throw new Invalid(message)}
@@ -35,7 +36,7 @@ export function parse(text,kind='film'){
       if(/^#EXTINF:/i.test(line)){
         const prop=name=>line.match(new RegExp('(?:^|\\s)'+name+'\\s*=\\s*"([^"]*)"','i'))?.[1]
         const title=line.match(/^(?:[^",]|"[^"]*")*,\s*(.+)$/)?.[1]
-        tags={title:title||prop('tvg-name'),poster:prop('tvg-logo'),genre:prop('group-title'),year:prop('tvg-year')}
+        tags={title:title||prop('tvg-name'),poster:prop('tvg-logo'),genre:prop('group-title'),year:prop('tvg-year'),language:prop('tvg-language')}
       }else if(line[0]!=='#'){
         rows.push({...tags,url:line});tags={}
       }
@@ -57,11 +58,14 @@ export function clean(rows,kind='film'){
     if(/\.(?:jpg|gif|png|html?|exe|js|m3u|css)$/i.test(path)&&!(kind==='film'&&browserPlayer(url)))continue
     let basename=path.split('/').pop()||'Film'
     try{basename=decodeURIComponent(basename)}catch{}
-    const title=label(entry.title||entry.name||basename.replace(/\.[^.]+$/,'').replace(/_/g,' '))
+    let title=label(entry.title||entry.name||basename.replace(/\.[^.]+$/,'').replace(/_/g,' '))
+    if(kind==='film')title=title.replace(/\s+(?:·\s*)?(?:S(\d{1,3})[ ._-]*E(\d{1,4})|(\d{1,3})[×x](\d{1,4}))$/i,
+      (_,a,b,c,d)=>' · '+Number(a||c)+'x'+String(Number(b||d)).padStart(2,'0'))
     if(!title)continue
     const year=String(entry.year||title.match(/\b(?:19|20)\d\d\b/)?.[0]||'')
+    const language=classify({...entry,title})
+    const key=[titleKey(title)||title,year,language].join('|')
     if(kind==='film'){
-      const key=title.toLowerCase()+'|'+year
       const prior=byTitle.get(key)
       if(prior){
         prior.streams=[...new Set([...prior.streams,...links])].slice(0,12)
@@ -78,7 +82,11 @@ export function clean(rows,kind='film'){
       movie.description=label(entry.description||entry.plot||entry.overview,1200)
       movie.duration=label(entry.duration||entry.runtime,40)
       movie.cast=label(entry.cast||entry.actors,240)
-      byTitle.set(title.toLowerCase()+'|'+year,movie)
+      movie.language=language
+      for(const field of ['audioLanguage','subtitleLanguage']){
+        if(entry[field])movie[field]=label(entry[field],60)
+      }
+      byTitle.set(key,movie)
     }
     found.add(url)
     if(movies.length>1000)fail('Dividi il catalogo in liste da massimo 1.000 voci.')
@@ -102,7 +110,7 @@ async function bodyText(response,limit){
   return new Blob(chunks).text()
 }
 
-const playable=/\.(mp4|mkv|webm|m3u8|ogv|mov|m4v)(?:[?#]|$)/i
+const playable=/\.(mp4|mkv|webm|m3u8|mpd|ogv|mov|m4v)(?:[?#]|$)/i
 
 // A Veezie-style channel list can contain a catalogue URL per line.
 // Only consume openly supplied metadata and direct media links, never page scripts.

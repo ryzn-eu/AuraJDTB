@@ -8,9 +8,12 @@ function sourceURL(i){
  return service+'/media?id='+encodeURIComponent(additions.get(i).playId)
 }
 async function requestJSON(url,timeout=14000,signal,method='GET'){
- const timed=AbortSignal.timeout(timeout)
- const r=await fetch(url,{method,credentials:'omit',signal:signal&&AbortSignal.any?AbortSignal.any([signal,timed]):timed})
- if(!r.ok)throw Error('Risposta non disponibile')
+ const {lookup,combineSignals}=await import('./stream-engine.mjs')
+ const r=await lookup(url,{method,credentials:'omit',redirect:'error',signal:combineSignals(signal,AbortSignal.timeout(timeout))})
+ if(!r.ok){
+   await r.body?.cancel()
+   return {blocked:[401,403,451].includes(r.status),missing:[404,410].includes(r.status),unavailable:true,http:r.status}
+ }
  return r.json()
 }
 const seriesRoot='assets/series/36672/'
@@ -95,16 +98,20 @@ function heroHTML(i,sheet=false,episode=''){
    (sheet?'':'<div class="slides" id="dots"'+(feature.length<2?' hidden':'')+'>'+feature.map((n,k)=>'<button data-slide="'+k+'" class="'+(k===slide?'active':'')+'" aria-pressed="'+(k===slide)+'" aria-label="'+escapeTV(films[n][0])+'"></button>').join('')+'</div>')+'</div>'
 }
 let sheetState,episodeObserver
-function titleData(i){
+function titleData(i,signal){
  const m=additions.get(i)
  if(!m.pending||m.grouped)return Promise.resolve({streams:m.originalLinks||files[i]})
- if(!m.request||Date.now()-m.requested>120000){
+ if(!m.request||m.requestSignal?.aborted||Date.now()-m.requested>120000){
+   m.requestSignal=signal
+   m.loadingTitle=true
    m.requested=Date.now()
    const ids=[...new Set([m.playId,...m.alternateIDs||[]])]
-   m.request=Promise.all(ids.map(id=>requestJSON(service+'/media?id='+encodeURIComponent(id),26000).catch(()=>({unavailable:true})))).then(all=>{
+   m.request=import('./stream-engine.mjs').then(({pool})=>pool(ids,3,id=>requestJSON(service+'/media?id='+encodeURIComponent(id)+'&details=1',26000,signal),signal)).then(rows=>{
+     if(m.requestSignal===signal)m.loadingTitle=false
+     const all=rows.map(r=>r.value||{unavailable:true})
      const main=all.find(x=>x.episodes?.length)||all.find(x=>!x.unavailable)||all[0]
      const episodes=[...new Set(all.flatMap(x=>x.episodes||[]))].sort(inOrder)
-     return {...main,episodes,titles:Object.assign({},...all.map(x=>x.titles),main.titles),
+     return {...main,episodes,bySource:new Map(ids.map((id,n)=>[id,all[n]])),titles:Object.assign({},...all.map(x=>x.titles),main.titles),
        streams:[...new Set(all.flatMap(x=>x.streams||[]))]}
    })
  }
@@ -141,7 +148,7 @@ function showStory(i){
  paintStory()
  show(story)
  const active=()=>state===sheetState&&story.open
- titleData(i).then(data=>{
+ titleData(i,state.controller.signal).then(data=>{
    if(!active())return
    updateInfo(i,data)
    state.loading=false
@@ -251,59 +258,56 @@ function paintStory(){
  story.scrollTop=top
  if(tab==='Episodi')hydrateEpisodes(i)
 }
-// Retry one interrupted lookup. Never loop on a refusal, a missing file or a preview.
-async function playRequest(url,signal){
- let result
- for(let n=0;n<2;n++){
-   if(signal?.aborted)break
-   const start=Date.now()
-   result=await requestJSON(url,28000,signal,'POST').catch(()=>({unavailable:true}))
-   if(result.streams?.length||result.playbackStatus||result.blocked||result.missing||result.maintenance||
-      !result.unavailable||n||signal?.aborted||Date.now()-start>12000)break
-   await new Promise(resolve=>setTimeout(resolve,750))
- }
- return result||{unavailable:true}
-}
 async function movieLinks(i,requested,signal,session){
  const item=additions.get(i)
+ if(sheetState?.i===i&&item.loadingTitle&&item.requestSignal===sheetState.controller.signal){
+   sheetState.controller.abort()
+   sheetState.controller=new AbortController()
+ }
  let key=requested||seasonEpisode(i)
  let data={}
  if(!key||!item.pending){
-   data=await titleData(i).catch(()=>({unavailable:true}))
+   data=await titleData(i,signal).catch(()=>({unavailable:true}))
+   signal?.throwIfAborted()
    updateInfo(i,data)
    key=requested||seasonEpisode(i)
  }
  const direct=key?(item.imported?.get(key)||[]):(item.originalLinks||files[i])
- const request=key||data.embeds?.length||!data.streams?.length
+ if(session){
+   item.episode=key||undefined
+   $('#filmName').textContent=[films[i][0],key].filter(Boolean).join(' · ')
+   session.selection.offer([...direct,...(!key?data.streams||[]:[])])
+ }
+ const needsLookup=id=>{
+   if(key)return true
+   const row=data.bySource?.get(id)||data
+   return !row.blocked&&!row.missing&&!row.http&&(!row.streams?.length||row.embeds?.length)
+ }
  const lookups=new Set()
  const add=(id,episode='')=>{
-   const path=service+'/media?id='+encodeURIComponent(id)+'&player=33&variant=auto'
+   const path=service+'/media?id='+encodeURIComponent(id)+'&player=39&variant=auto&expand=1'
    lookups.add(path+(episode?'&key='+encodeURIComponent(episode):''))
  }
- if(item.pending&&!item.grouped&&(request||item.alternateIDs?.length)){
-   add(item.playId,key)
-   for(const id of item.alternateIDs||[])add(id,key)
+ if(item.pending&&!item.grouped){
+   for(const id of [item.playId,...item.alternateIDs||[]])if(needsLookup(id))add(id,key)
  }
  for(const id of item.importedIDs?.get(key)||[])add(id)
- const queue=[...lookups].filter(url=>!session?.blocked.has(url))
+ const queue=[...lookups]
  const responses=[]
  const worker=async()=>{
    while(queue.length&&!signal?.aborted){
      const url=queue.shift()
-     const result=await playRequest(url,signal)
-     if(result.blocked&&!result.streams?.length)session?.blocked.add(url)
+     const result=await requestJSON(url,28000,signal,'POST').catch(()=>({unavailable:true}))
      responses.push(result)
      if(session&&session===playSession&&!signal?.aborted){
-       session.tried=responses.length
-       session.remaining=lookups.size-session.blocked.size
-       $('#status').textContent='Verifica fonti · '+responses.length+' di '+queueSize
+       session.selection.offer(result.streams||[])
      }
    }
  }
  const queueSize=queue.length
  await Promise.all(Array.from({length:Math.min(4,queueSize)},worker))
  const result=responses.find(r=>r.streams?.length)||responses.find(r=>r.playbackStatus==='preview')||responses.find(r=>r.externalPlayer)||responses[0]||data
- const {videoURL}=await import('./players.mjs?v=studio38')
+ const {videoURL}=await import('./players.mjs?v=studio39')
  const backup=!key?data.streams||[]:[]
  const urls=[...new Set([...direct,...responses.flatMap(r=>r.streams||[]),...backup].map(videoURL).filter(Boolean))]
  return {urls,key,result}

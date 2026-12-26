@@ -20,7 +20,7 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
 <link rel="icon" href="assets/aura.svg" type="image/svg+xml">
 <link rel="preload" href="assets/outfit.woff2" as="font" type="font/woff2" crossorigin>
 
-<link rel="stylesheet" href="cinema.css?v=studio34">
+<link rel="stylesheet" href="cinema.css?v=studio39">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute;height:0;width:0" aria-hidden="true"><defs><filter id="ink" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 .855  0 0 0 0 .025  0 0 -1.32 0 1.315"/></filter></defs></svg>
@@ -72,7 +72,7 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
 <dialog id="detail" class="theater" aria-label="Film">
  <div id="movieStage">
   <div class="playerbar"><button class="close" data-icon="back" aria-label="Indietro"></button><strong id="filmName"></strong>
-    <button id="pip" data-icon="pip" aria-label="Picture in Picture"></button><button data-full data-icon="full" aria-label="Schermo intero"></button></div>
+    <span id="tracks"></span><button id="pip" data-icon="pip" aria-label="Picture in Picture"></button><button data-full data-icon="full" aria-label="Schermo intero"></button></div>
   <div id="radioArt" hidden></div><video controls playsinline preload="none"></video><p id="status" role="status"></p><div id="info"></div>
  </div>
 </dialog>
@@ -92,9 +92,9 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
 <dialog id="control"><button class="close" aria-label="Chiudi">×</button><h2>Telecomando</h2><p id="state"></p><button data-nav="Avvisi">I miei avvisi</button><button id="login">Accedi con Google</button><div id="pair" hidden><button id="screen">Usa come TV</button> <button id="phone">Usa come telecomando</button><div id="paircode"></div><div id="buttons" hidden><h3 id="now"></h3><div class="line"><button data-c="rew">−10 s</button><button data-c="toggle">▶ / Ⅱ</button><button data-c="ff">+10 s</button></div><div class="pad"><button data-c="up">↑</button><button data-c="left">←</button><button data-c="ok">OK</button><button data-c="right">→</button><button data-c="down">↓</button></div><div class="line"><button data-c="minus">−</button><button data-c="mute">Audio</button><button data-c="plus">+</button></div><div class="line"><button data-c="back">Indietro</button><button data-c="home">Home</button><button data-c="full">Espandi</button></div></div><p><button id="stop">Disconnetti</button></p></div></dialog>
 
 <script src="posters.js?v=studio27"></script>
-<script src="library.js?v=studio38"></script>
-<script src="sheets.js?v=studio38"></script>
-<script src="cinema.js?v=studio38"></script>
+<script src="library.js?v=studio39"></script>
+<script src="sheets.js?v=studio39"></script>
+<script src="cinema.js?v=studio39"></script>
 <script src="live.js?v=studio26"></script>
 <script src="navigation.js?v=studio26"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>

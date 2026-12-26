@@ -25,7 +25,7 @@ export function embedURL(value){
 export function videoURL(value){
   try{
     const u=new URL(value)
-    if(u.protocol==='https:'&&!u.username&&!u.password&&/\.(?:mp4|mkv|webm|m3u8|ogv|mov|m4v)$/i.test(u.pathname))return u.href
+    if(u.protocol==='https:'&&!u.username&&!u.password&&/\.(?:mp4|mkv|webm|m3u8|mpd|ogv|mov|m4v)$/i.test(u.pathname))return u.href
   }catch{}
   return ''
 }

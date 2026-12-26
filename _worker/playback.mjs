@@ -1,3 +1,5 @@
+import {context} from './extractors.mjs'
+import {pool} from '../stream-engine.mjs'
 import {bodyText,web} from './catalog.mjs'
 import {browserPlayer,videoURL} from '../players.mjs'
 
@@ -38,11 +40,11 @@ export function playlist(html,id,report={}){
 // https://uqload.vc/api.html#file_direct_link
 // Only the Worker can supply this credential. Never forward a provider response,
 // error message, redirect or secret to the caller. Media are fetched by the player.
-async function directLink(id,key){
+async function directLink(id,key,ctx){
   const endpoint=new URL('https://uqload.vc/api/file/direct_link')
   endpoint.search=new URLSearchParams({key,file_code:id,hls:'1'})
   try{
-    const response=await fetch(endpoint.href,{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)})
+    const response=await ctx.request(endpoint.href,{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)},'Uqload')
     if(!response.ok){
       await response.body?.cancel()
       return [401,403].includes(response.status)?{blocked:true}:{unavailable:true}
@@ -71,32 +73,33 @@ async function directLink(id,key){
 }
 
 // Only a Play gesture can request playback of a published catalog item.
-export async function playback(data,origin,apiKey){
+export async function playback(data,origin,apiKey,ctx=context()){
   // A publicly declared stream can be tried immediately, with no form or paid API request.
-  if(data.streams?.length)return prepareStreams({...data,playbackStatus:'candidate'})
+  if(data.streams?.length&&(!ctx.expand||!data.embeds?.length))return prepareStreams({...data,playbackStatus:'candidate'},ctx)
   if(!data.embeds?.length)return data
   const key=typeof apiKey==='string'?apiKey.trim():''
   const links=new Map()
   for(const value of data.embeds){
+    if(ctx.denied.has(value))continue
     const player=browserPlayer(value)
     const id=player.match(/^https:\/\/uqload\.vc\/(?:e\/([a-z0-9]{12})(?:\?|$)|embed-([a-z0-9]{12})\.html$)/)
     if(id&&(id[1]||key))links.set(id[1]||id[2],player)
-    if(links.size===3)break
   }
-  if(!links.size)return {...data,playbackStatus:'no-provider'}
-  const results=await Promise.all([...links].map(([id,link])=>key?directLink(id,key):playForm(link,origin)))
+  if(!links.size)return {...data,playbackStatus:data.streams?.length?'candidate':'no-provider'}
+  const attempts=await pool([...links],3,([id,link])=>key?directLink(id,key,ctx):playForm(link,origin,ctx),ctx.signal)
+  const results=attempts.map(t=>t.value||{unavailable:true})
   const streams=[...new Set([...(data.streams||[]),...results.flatMap(r=>r.streams||[])])].slice(0,12)
   // Only the browser can confirm video frames and the final duration.
   if(streams.length)return {...data,streams,playbackStatus:'candidate'}
   const error=results.find(r=>r.playbackStatus==='preview')||results.find(r=>r.maintenance)||results[0]
   return {...data,...error}
 }
-async function playForm(link,origin){
+async function playForm(link,origin,ctx){
   const data={}
   const id=new URL(link).pathname.slice(3)
   const options={credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)}
   try{
-    const entry=await fetch(link,options)
+    const entry=await ctx.request(link,options,'Uqload')
     if(!entry.ok){await entry.body?.cancel();return {...data,unavailable:true}}
     const page=await bodyText(entry,64000)
     if(/under maintenance/i.test(page))return {...data,maintenance:true}
@@ -106,7 +109,7 @@ async function playForm(link,origin){
        /captcha|challenge-form|type="password"/i.test(markup)||
        /<input\b(?![^>]*name="(?:op|auto|file_code|referer)")/i.test(markup))return {...data,playbackStatus:'no-play-form'}
     const body=new URLSearchParams({op:'embed',file_code:id,auto:'1',referer:origin+'/'})
-    const response=await fetch('https://uqload.vc/dl',{...options,method:'POST',body})
+    const response=await ctx.request('https://uqload.vc/dl',{...options,method:'POST',body},'Uqload')
     if(!response.ok){await response.body?.cancel();return {...data,unavailable:true}}
     const html=await bodyText(response,300000)
     if(/the system is under maintenance/i.test(html))return {...data,maintenance:true}
@@ -120,17 +123,17 @@ async function playForm(link,origin){
 // Inspect only public manifests already resolved for a published item.
 // Never proxy segments or pass cookies. A network failure in the Worker
 // doesn't imply the user's browser will fail, so keep unknowns as backups.
-export async function prepareStreams(data){
+export async function prepareStreams(data,ctx=context()){
   if(!data.streams?.length||data.streams.length===1)return data
   let budget=3
   const checks=await Promise.all(data.streams.map(async url=>{
     if(!web(url)||!/^https:\/\/[^?#]+\.m3u8$/i.test(url)||budget--<=0)return 'unknown'
     try{
-      const response=await fetch(url,{redirect:'error',credentials:'omit',
-        signal:AbortSignal.timeout(1600),cf:{cacheTtlByStatus:{'200':15,'400-599':0}}})
-      if(!response.ok){await response.body?.cancel();return 'unknown'}
+      const response=await ctx.request(url,{redirect:'error',credentials:'omit',
+        signal:AbortSignal.timeout(1600),cf:{cacheTtlByStatus:{'200':15,'400-599':0}}},'HLS')
+      if(!response.ok){await response.body?.cancel();return [401,403,404,410,429,451].includes(response.status)?'rejected':'unknown'}
       const text=(await bodyText(response,256000)).trim()
-      if(!text.startsWith('#EXTM3U'))return 'unknown'
+      if(!text.startsWith('#EXTM3U'))return 'rejected'
       if(/^#EXT-X-STREAM-INF:/m.test(text))return 'manifest'
       const durations=Array.from(text.matchAll(/^#EXTINF:([\d.]+),/gm),m=>Number(m[1]))
       if(!durations.length||!/^#EXT-X-ENDLIST\s*$/m.test(text))return 'unknown'

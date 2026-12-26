@@ -1,3 +1,4 @@
+import {context} from './extractors.mjs'
 import {metadata,plain} from './metadata.mjs'
 import {discover} from './episodes.mjs'
 import {collect,fail,bodyText,publicPage,web} from './catalog.mjs'
@@ -115,7 +116,7 @@ export function inspect(html,u){
   }
   let movies=[]
   try{
-    movies=publicPage(html,u.href).movies.filter(m=>/\.(mp4|webm|m3u8|ogv|mov|m4v)(?:[?#]|$)/i.test(m.url))
+    movies=publicPage(html,u.href).movies.filter(m=>/\.(mp4|webm|m3u8|mpd|ogv|mov|m4v)(?:[?#]|$)/i.test(m.url))
   }catch{ /* A title index can lack direct media. */ }
   if(!titles.size&&!movies.length)return {issue:u.pathname==='/'||moviesOnly?'Nessuna scheda leggibile nella pagina del canale.':'Questa scheda non espone un video diretto compatibile.'}
   return {titles:[...titles.values()],movies}
@@ -123,12 +124,12 @@ export function inspect(html,u){
 // Match the exact public series title before resolving the same season and episode.
 // An ordinal position is not portable across channel catalogues.
 const slug=text=>text.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
-export async function alternateSeries(title,episode,mode='',year=''){
+export async function alternateSeries(title,episode,mode='',year='',ctx=context()){
   const term=title.replace(/\s*\(((?:19|20)\d\d)\)$/,(whole,y)=>String(year)===y?'':whole)
   const key=slug(term)
   if(!key||key.length>120||episode!==null&&!/^S\d+ E\d+$/.test(episode))return {}
   const primary=guard+'/serie/'+key+'/'
-  const read=page=>readChannel(page,episode,0,key,mode,year)
+  const read=page=>readChannel(page,episode,0,key,mode,year,ctx)
   // The channel removes apostrophes from its permalinks and sometimes
   // publishes later seasons on a second card with the very same heading.
   const searchTerm=term.replace(/[’‘']/g,'')
@@ -139,7 +140,7 @@ export async function alternateSeries(title,episode,mode='',year=''){
   }
   const query=new URL(guard+'/')
   query.searchParams.set('s',searchTerm)
-  const response=await fetch(query.href,{redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',
+  const response=await ctx.request(query.href,{redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',
     signal:AbortSignal.timeout(3500),cf:{cacheTtlByStatus:{'200-299':3600}}}).catch(()=>null)
   let hits=[]
   if(response?.ok)hits=inspect(await bodyText(response,1500000),new URL(guard+'/')).titles||[]
@@ -160,31 +161,31 @@ export async function alternateSeries(title,episode,mode='',year=''){
 }
 // Eurostream URLs may omit whole words. Use the channel's own search result
 // plus an exact heading match, not a slug constructed from the title.
-export async function euroSeries(title,episode,variant,year){
+export async function euroSeries(title,episode,variant,year,ctx=context()){
   const key=slug(title)
   if(!key||key.length>120||episode!==null&&!/^S\d+ E\d+$/.test(episode))return {}
   const root=new URL('https://eurostream.buzz/')
   const search=new URL(root)
   search.searchParams.set('s',title)
-  const response=await fetch(search.href,{redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',
+  const response=await ctx.request(search.href,{redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',
     signal:AbortSignal.timeout(4500),cf:{cacheTtlByStatus:{'200-299':3600}}}).catch(()=>null)
   let hits=[]
   if(response?.ok)hits=inspect(await bodyText(response,1500000),root).titles||[]
   else await response?.body?.cancel()
   const matches=hits.filter(m=>slug(m.title)===key)
   if(matches.length>1)return {matchStatus:'ambiguous'}
-  if(matches.length===1)return readChannel(matches[0].page,episode,variant,key,'',year)
+  if(matches.length===1)return readChannel(matches[0].page,episode,variant,key,'',year,ctx)
   // Older permalinks omit articles and prepositions. A heading and year check
   // is mandatory before an episode from any such candidate can be considered.
   const path=key.split('-').filter(w=>!['the','an','a','about','of','in','on','to','and','for'].includes(w)).join('-')
   if(!path)return {}
-  return readChannel(new URL('/'+path+'/',root).href,episode,variant,key,'',year)
+  return readChannel(new URL('/'+path+'/',root).href,episode,variant,key,'',year,ctx)
 }
-export async function readChannel(value,index=undefined,variant=0,expected='',mode='',year=''){
+export async function readChannel(value,index=undefined,variant=0,expected='',mode='',year='',ctx=context()){
   const u=source(value)
   if(!u)return {issue:'Indirizzo non supportato.'}
   const page=u.hostname==='guardoseries.autos'&&u.pathname==='/'?new URL('/serie/',u):u
-  const request=url=>fetch(url,{redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000),cf:{cacheTtlByStatus:{'200-299':600}}})
+  const request=url=>ctx.request(url,{redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000),cf:{cacheTtlByStatus:{'200-299':600}}})
   let response=await request(page.href)
   for(let i=0;i<2&&[301,302,303,307,308].includes(response.status);i++){
     const location=response.headers.get('location')
@@ -194,7 +195,7 @@ export async function readChannel(value,index=undefined,variant=0,expected='',mo
     response=await request(next.href)
     page.href=next.href
   }
-  if(!response.ok)return {blocked:[401,403,451].includes(response.status),issue:'Canale non disponibile (HTTP '+response.status+').'}
+  if(!response.ok)return {blocked:[401,403,451].includes(response.status),missing:response.status===404,issue:'Canale non disponibile (HTTP '+response.status+').'}
   const html=await bodyText(response,u.hostname==='www.animesaturn.net'?4000000:1500000)
   if(expected){
     const name=u.hostname==='eurostream.buzz'?html.match(/<h1\b[^>]*class=["']entry-title["'][^>]*>([\s\S]{1,2048}?)<\/h1>/i)?.[1]:
@@ -205,7 +206,7 @@ export async function readChannel(value,index=undefined,variant=0,expected='',mo
     }
     if(slug(plain(name))!==expected)return {}
   }
-  if(index!==undefined)return discover(html,u,index,variant,mode)
+  if(index!==undefined)return discover(html,u,index,variant,mode,ctx)
   const listing=inspect(html,u)
   if(euros.has(u.hostname)&&u.pathname==='/'&&listing.titles?.length){
     const cards=new Map(listing.titles.map(t=>[t.page,t]))
@@ -241,7 +242,7 @@ export async function staffPreview(data){
     else if(!/^https:\/\/streamingcommunityz\.promo\/?$/i.test(line))other.push(line)
     else sites.push(null)
   }
-  if(!sites.length&&(!lines.every(x=>web(x,true))||lines.every(x=>/\.(?:m3u8|mp4|webm|mov|m4v|mkv|json|m3u)(?:[?#]|$)/i.test(x))))return
+  if(!sites.length&&(!lines.every(x=>web(x,true))||lines.every(x=>/\.(?:m3u8|mpd|mp4|webm|mov|m4v|mkv|json|m3u)(?:[?#]|$)/i.test(x))))return
   if(!sites.length&&lines.length===1&&new URL(lines[0]).pathname!=='/')return
   const urls=[...new Set(sites)]
   if(urls.length+other.length>24)fail('Massimo 24 canali per volta.')

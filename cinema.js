@@ -225,16 +225,6 @@ function playbackError(message){
    if(additions.get(id))additions.get(id).request=null
    openFilm(id,additions.get(id)?.episode)
  }
- const session=playSession
- if(session?.remaining&&detail.open&&additions.get(id)?.pending){
-   const seconds=Math.min(120,10*2**session.round++)
-   $('#status').append('Nuovo tentativo tra '+seconds+' s. ')
-   startTimer=setTimeout(()=>{
-     if(!detail.open||session!==playSession||playing!==id)return
-     if(!additions.get(id).labels?.length)additions.get(id).request=null
-     openFilm(id,additions.get(id).episode,session)
-   },seconds*1000)
- }
  $('#status').append(b)
 
 }
@@ -271,12 +261,12 @@ stage.addEventListener('fullscreenchange',()=>{
 window.addEventListener('pageshow',e=>{
  if(e.persisted&&detail.open&&detail.classList.contains('movie'))hide(detail)
 })
-async function openFilm(i,key,session){
+async function openFilm(i,key){
  const item=additions.get(i)
  if(!item)return
  playbackController?.abort()
- playSession=session||{blocked:new Set(),round:0,remaining:0}
  playbackController=new AbortController()
+ const session=playSession={signal:playbackController.signal,failures:[]}
  const ticket=++playbackTicket
  stopVideo()
  playing=i
@@ -296,27 +286,21 @@ async function openFilm(i,key,session){
  if(item.station)return startVideo(i)
  enterCinema()
  try{
-   const {urls,key:actual,result}=await movieLinks(i,episode,playbackController.signal,playSession)
+   const {selection}=await playerModule()
+   if(session.signal.aborted)return
+   session.selection=selection(session.signal,{valid:seconds=>validDuration(i,seconds),
+     expectedAudio:!!item.audioLanguage||item.series||item.pending,
+     report:attempt=>{if(attempt.state!=='playing')session.failures.push(attempt.state)}})
+   const playback=firstVideo(i,session)
+   const {urls,key:actual,result}=await movieLinks(i,episode,session.signal,session)
    if(ticket!==playbackTicket||!detail.open)return
    item.episode=actual||undefined
    $('#filmName').textContent=[title,actual].filter(Boolean).join(' · ')
-   if(!urls.length){
-      const reason=result.maintenance?'La fonte è in manutenzione. Riprova più tardi.':
-       result.playbackStatus==='preview'?'La fonte ha restituito solo una clip. '+(actual?'Episodio':'Film')+' completo non disponibile.':
-       result.playbackStatus==='no-playlist'?'La fonte non ha restituito il video.':
-       result.blocked&&result.missing?'Accesso negato da una fonte. Video assente su un’altra.':
-       result.missing?'Video assente alla fonte.':result.blocked?'Una fonte ha negato l’accesso. Nessun altro video disponibile.':
-       result.externalPlayer?'Il sito offre solo il proprio player per questo episodio.':
-       result.playbackStatus==='no-provider'?'Le fonti non offrono un flusso per il player interno.':
-       result.unavailable?'Le fonti non sono raggiungibili.':'Nessun flusso video disponibile per questo titolo.'
-      return playbackError(reason)
-   }
-   item.originalLinks??=files[i]
-   files[i]=urls
-   if(urls.length>1||item.pending||item.importedIDs?.has(actual))return await firstVideo(i,urls)
-   v.onloadedmetadata=()=>restoreTime(i)
-   startVideo(i)
- }catch{if(ticket===playbackTicket&&detail.open)playbackError('Impossibile caricare il video.')}
+   session.maintenance=!urls.length&&result.maintenance
+   session.selection.offer(urls)
+   session.selection.finish()
+   await playback
+ }catch{if(ticket===playbackTicket&&detail.open){playbackController.abort();playbackError('Impossibile caricare il video.')}}
 }
 const played=new Set()
 function bindVideo(){

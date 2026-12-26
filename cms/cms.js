@@ -18,11 +18,11 @@ async function busy(button,fn){
  button.disabled=true
  try{await fn()}catch(e){error(e)}finally{button.disabled=false}
 }
-async function api(action,data={}){
+async function api(action,data={},signal){
  const user=account
  if(!user)throw Error('Accedi di nuovo.')
  const token=await user.getIdToken()
- const res=await fetch(base+action,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
+ const res=await fetch(base+action,{signal,method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data)})
  if(user!==account)throw Error('Sessione terminata.')
  const result=await res.json()
@@ -47,7 +47,10 @@ async function sources(){
  allSources=data.sources
  drawSources()
 }
+const panels=new Set()
 function drawSources(){
+ for(const controller of panels)controller.abort()
+ panels.clear()
  const data={sources:allSources.filter(row=>(row.kind||'film')===get('kind').value)}
  const box=get('sources')
  box.replaceChildren()
@@ -66,7 +69,7 @@ function drawSources(){
    review.onclick=()=>busy(review,async()=>{
      if(list.hidden){
        const data=await api('review',{id:row.id})
-       list.replaceChildren(...data.movies.map(m=>element('li',[m.title,m.year,m.pending?'Ricerca automatica':m.genre].filter(Boolean).join(' · '))))
+       list.replaceChildren(...data.movies.map(m=>element('li',[m.title,m.year,m.pending?'Catalogato':m.genre,m.language].filter(Boolean).join(' · '))))
      }
      list.hidden=!list.hidden
      review.textContent=list.hidden?'Vedi titoli':'Nascondi titoli'
@@ -84,11 +87,46 @@ function drawSources(){
    }
    add(row.published?'Ritira':'Pubblica','publish',{publish:!row.published},row.published?'Ritirare la raccolta dalla sezione Film?':'Pubblicare questi contenuti e i relativi link di riproduzione su Aura TV?')
    if(row.linked){
-    add('Sincronizza','sync',{},row.published?'Applicare alla raccolta pubblica i dati aggiornati della fonte?':'')
+    add('Sincronizza catalogo','sync',{},row.published?'Applicare alla raccolta pubblica i dati aggiornati della fonte?':'')
     add(row.auto?'Ferma aggiornamenti':'Attiva aggiornamenti','auto',{auto:!row.auto},row.auto?'':'Gli aggiornamenti della fonte saranno pubblicati automaticamente quando la raccolta è online. Continuare?')
    }
    add('Elimina','remove',{},'Eliminare definitivamente la raccolta «'+row.name+'»?')
-   item.append(actions);box.append(item)
+   item.append(actions)
+   if(row.kind==='film'){
+     const label=element('label','Lingua della lista')
+     const language=get('language').cloneNode(true)
+     language.removeAttribute('id')
+     language.value=row.languageFilter||'all'
+     label.append(language)
+     const apply=element('button','Applica filtro')
+     apply.onclick=()=>busy(apply,async()=>{
+       const result=await api('language',{id:row.id,filter:language.value})
+       await sources()
+       notify(result.visible+' titoli inclusi dal filtro.')
+     })
+     const diagnostic=element('button','Visualizza diagnostica'),box=element('div','')
+     box.hidden=true
+     box.className='diagnostics'
+     let controller
+     diagnostic.onclick=()=>busy(diagnostic,async()=>{
+       if(!box.hidden){
+         controller.abort()
+         panels.delete(controller)
+         box.hidden=true
+         box.replaceChildren()
+         diagnostic.textContent='Visualizza diagnostica'
+         return
+       }
+       controller=new AbortController()
+       panels.add(controller)
+       const {panel}=await import('./diagnostics.mjs?v=39')
+       await panel(box,row,api,controller.signal)
+       box.hidden=false
+       diagnostic.textContent='Chiudi diagnostica'
+     })
+     item.append(label,apply,diagnostic,box)
+   }
+   box.append(item)
  }
 }
 document.querySelectorAll('[data-tab]').forEach(button=>{
@@ -102,6 +140,7 @@ document.querySelectorAll('[data-tab]').forEach(button=>{
 function updateKind(){
  const kind=get('kind').value,tv=kind==='tv',radio=kind==='radio'
  document.querySelectorAll('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kind===kind)))
+ get('languageRow').hidden=tv||radio
  get('webNote').hidden=tv||radio
  get('importTitle').textContent=radio?'Radio · Playlist M3U':tv?'TV · Playlist M3U':'Cinema · Film Veezie.st'
  get('sourcesTitle').textContent=radio?'Le tue radio':tv?'Le tue liste TV':'Le tue liste film'
@@ -124,7 +163,7 @@ document.querySelectorAll('[data-kind]').forEach(button=>button.onclick=()=>{
  updateKind()
 })
 get('kind').onchange=updateKind
-get('import').oninput=e=>{if(e.target.id!=='autoWeb')reset()}
+get('import').oninput=e=>{if(!['autoWeb','language'].includes(e.target.id))reset()}
 function library(channels){
  const session=preview,box=get('library')
  session.cards=channels.flatMap(c=>c.titles||[])
@@ -252,7 +291,7 @@ get('import').onsubmit=e=>{
   preview={movies,kind:input.kind,url:input.url||'',auto:!!input.url&&get('auto').checked,name:get('name').value.trim()}
   get('count').textContent=movies.length+(input.kind==='radio'?' stazioni · ':input.kind==='tv'?' canali TV · ':' film · ')+skipped+' voci escluse'
   if(input.kind==='film')editFilms(movies)
-  else get('items').replaceChildren(...movies.map(m=>element('li',[m.title,m.year,m.pending?'Ricerca automatica':m.genre].filter(Boolean).join(' · '))))
+  else get('items').replaceChildren(...movies.map(m=>element('li',[m.title,m.year,m.pending?'Catalogato':m.genre,m.language].filter(Boolean).join(' · '))))
   if(result.channels){preview.url='';get('channelsAuto').hidden=!result.channels.some(x=>x.titles?.length);get('autoWeb').checked=preview.auto;library(result.channels)}
   get('preview').hidden=false;get('preview').scrollIntoView({block:'nearest'})
  })
@@ -260,7 +299,7 @@ get('import').onsubmit=e=>{
 get('save').onclick=()=>busy(get('save'),async()=>{
  if(!preview)return
  if(!preview.movies.length&&!preview.cards?.length)return
- const snapshot={...preview,auto:preview.cards?.length?get('autoWeb').checked:preview.auto,movies:structuredClone(preview.movies)}
+ const snapshot={...preview,languageFilter:get('language').value,auto:preview.cards?.length?get('autoWeb').checked:preview.auto,movies:structuredClone(preview.movies)}
  await api('save',snapshot)
  get('import').reset();get('kind').value=section;updateKind();await sources()
  notify('Bozza salvata. Seleziona Pubblica per mostrarla su Aura TV.')

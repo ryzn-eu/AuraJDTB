@@ -88,11 +88,12 @@ function includeFilms(data){
   files.push([...new Set([row.url,...(Array.isArray(row.streams)?row.streams:[])])].filter(url=>typeof url==='string'&&url.startsWith('https://')))
   values.push(i)
  }
- const titles=new Map(values.filter(i=>films[i][3]==='Film').map(i=>[fold(films[i][0]),i]))
+ const identity=(i,title)=>[fold(title),films[i][1],additions.get(i).language||'UNKNOWN'].join('|')
+ const titles=new Map(values.filter(i=>films[i][3]==='Film').map(i=>[identity(i,films[i][0]),i]))
  for(const i of values){
    const match=films[i][0].match(/^(.+?)\s*·\s*(\d+)x(\d+)$/i)
    if(!match||films[i][3]!=='Film')continue
-   const key=fold(match[1])
+   const key=identity(i,match[1])
    if(!titles.has(key)){titles.set(key,i);films[i][0]=match[1];additions.get(i).grouped=true}
    const parent=titles.get(key),target=additions.get(parent)
    const episode='S'+Number(match[2])+' E'+Number(match[3])
@@ -154,24 +155,18 @@ async function syncFilms(){
  }catch{/* Leave the local catalogue available when the network is down. */}
  finally{checking=false}
 }
-let hlsPlayer,loadHls,generation=0,startTimer,attempts=new Set()
+let hlsPlayer,generation=0,startTimer,activeVideo
+const playerModule=()=>import('./stream-player.mjs?v=39')
 function stopVideo(){
  generation++
- for(const cancel of [...attempts])cancel()
+ activeVideo?.stop()
+ activeVideo=null
+ $('#tracks').replaceChildren()
  clearTimeout(startTimer)
  v.onplaying=null
  v.onwaiting=null
  if(hlsPlayer){hlsPlayer.destroy();hlsPlayer=null}
  v.onerror=null
-}
-function getHls(){
- if(!loadHls)loadHls=new Promise((resolve,reject)=>{
-    const s=document.createElement('script')
-    s.src='assets/hls.min.js'
-    s.onload=()=>resolve(window.Hls);s.onerror=()=>{loadHls=null;reject(Error('HLS'))}
-    document.head.append(s)
- })
- return loadHls
 }
 async function startVideo(i,position=0){
  stopVideo()
@@ -203,7 +198,7 @@ async function startVideo(i,position=0){
  startTimer=setTimeout(()=>{if(!started)issue()},12000)
  try{
    if(/\.m3u8(?:[?#]|$)/i.test(url)&&!v.canPlayType('application/vnd.apple.mpegurl')){
-     const Hls=await getHls()
+     const Hls=await (await playerModule()).getHls()
      if(!active())return
      if(!Hls?.isSupported())return issue()
      hlsPlayer=new Hls({maxBufferLength:30})
@@ -222,136 +217,87 @@ async function startVideo(i,position=0){
 // A promo returned instead of a full episode is never played or added to history.
 function validDuration(i,seconds){
  const item=additions.get(i)
- if(!item?.pending&&!item?.importedIDs?.has(item?.episode))return true
- const minutes=Number(item.art?.episodes?.[item.episode]?.runtime)
- return Number.isFinite(seconds)&&seconds>(minutes>0?minutes*30:60)
+ if(item?.station)return true
+ const minutes=Number(item.art?.episodes?.[item.episode]?.runtime||String(item.duration||'').match(/^(\d+)\s*min/i)?.[1])
+ return Number.isFinite(seconds)&&seconds>Math.max(60,minutes>0?minutes*30:0)
 }
-function useHls(video){
- // Chromium also advertises native HLS. Prefer the standard MSE path when available.
- return !!window.MediaSource?.isTypeSupported('video/mp4; codecs="avc1.42E01E"')||
-   !video.canPlayType('application/vnd.apple.mpegurl')
+function showTracks({video,hls,dash}){
+ const box=$('#tracks')
+ box.replaceChildren()
+ function selector(label,items,selected,change,off=false){
+   if(!items.length||!off&&items.length<2)return
+   const select=document.createElement('select')
+   select.setAttribute('aria-label',label)
+   if(off)select.add(new Option('Senza sottotitoli','-1'))
+   items.forEach((t,n)=>select.add(new Option(/^[a-z]{2,3}(-[a-z]{2})?$/i.test(t.language||t.lang||'')?(t.language||t.lang):label+' '+(n+1),n)))
+   select.value=String(selected)
+   select.onchange=()=>change(Number(select.value))
+   box.append(select)
+ }
+ if(dash){
+   const audio=dash.getAudioLanguages()
+   selector('Audio',audio.map(language=>({language})),audio.indexOf(dash.getVariantTracks().find(t=>t.active)?.language),n=>dash.selectAudioLanguage(audio[n]))
+   const subs=dash.getTextTracks()
+   selector('Sottotitoli',subs,dash.isTextTrackVisible()?subs.findIndex(t=>t.active):-1,n=>{
+     if(n>=0)dash.selectTextTrack(subs[n])
+     dash.setTextTrackVisibility(n>=0)
+   },true)
+ }else if(hls){
+   selector('Audio',hls.audioTracks,hls.audioTrack,n=>{hls.audioTrack=n})
+   selector('Sottotitoli',hls.subtitleTracks,hls.subtitleTrack,n=>{hls.subtitleTrack=n},true)
+ }else{
+   const audio=Array.from(video.audioTracks||[])
+   selector('Audio',audio,audio.findIndex(t=>t.enabled),n=>audio.forEach((t,k)=>{t.enabled=k===n}))
+ }
 }
-// Probe native players concurrently. Only a decodable video can win. No page is navigated.
-async function firstVideo(i,urls){
- const run=generation
- const candidates=Array.from(new Set(urls))
- let short=false
- const failed=new Set()
- function probe(url){
-   return new Promise((resolve,reject)=>{
-     const video=document.createElement('video')
-     video.playsInline=true
-     video.preload='auto'
-     video.muted=true
-     let hls,done=false
-     const cancel=()=>{
-       clearTimeout(timer)
-       video.onerror=video.oncanplay=video.ontimeupdate=null
-       attempts.delete(cancel)
-       hls?.destroy()
-       video.pause()
-       video.removeAttribute('src')
-       video.load()
-       if(!done){done=true;failed.add(url);reject(Error('Video non disponibile'))}
-     }
-     const timer=setTimeout(cancel,9000)
-     attempts.add(cancel)
-     video.onerror=cancel
-     video.oncanplay=()=>{
-       if(!validDuration(i,video.duration)){short=true;return cancel()}
-       if(!video.videoWidth||!video.videoHeight||done||generation!==run)return cancel()
-       video.oncanplay=null
-       const start=video.currentTime
-       video.ontimeupdate=()=>{
-         if(video.currentTime-start<0.1||video.paused)return
-         const q=video.getVideoPlaybackQuality?.()
-         if(q&&q.totalVideoFrames<=q.droppedVideoFrames)return
-         ready()
-       }
-       video.play().catch(e=>{if(e.name==='NotAllowedError')ready();else if(!done)cancel()})
-     }
-     function ready(){
-       if(done||generation!==run)return
-       clearTimeout(timer)
-       video.ontimeupdate=video.onerror=null
-       video.pause()
-       done=true
-       resolve({video,hls,cancel,url})
-     }
-     if(/\.m3u8(?:[?#]|$)/i.test(url)&&useHls(video)){
-       getHls().then(Hls=>{
-         if(done)return
-         if(!Hls?.isSupported()){
-           if(video.canPlayType('application/vnd.apple.mpegurl'))video.src=url
-           else cancel()
-           return
-         }
-         hls=new Hls({maxBufferLength:8,maxMaxBufferLength:30,backBufferLength:30})
-         hls.on(Hls.Events.ERROR,(_,error)=>{if(!done&&error.fatal)cancel()})
-         hls.attachMedia(video)
-         hls.loadSource(url)
-       }).catch(cancel)
-     }else video.src=url
-   })
+async function firstVideo(i,session){
+ const {signal,selection}=session
+ const active=()=>!signal.aborted&&session===playSession&&playing===i&&detail.open
+ const winner=await selection.next()
+ if(!active()){winner?.stop();return}
+ if(!winner)return playbackError(session.maintenance?'Video in manutenzione.':'Video momentaneamente non disponibile.')
+ const previous=v
+ activeVideo=winner
+ v=winner.video
+ v.controls=true
+ v.volume=previous.volume
+ v.muted=previous.muted
+ previous.replaceWith(v)
+ previous.pause()
+ previous.removeAttribute('src')
+ previous.load()
+ bindVideo()
+ showTracks(winner)
+ if(v.currentTime>0)v.currentTime=0
+ if(session.resume>0&&session.resume<v.duration-3)v.currentTime=session.resume
+ else restoreTime(i)
+ const current=()=>active()&&activeVideo===winner
+ const retry=(_reason,position)=>{
+   if(!current())return
+   session.resume=position||v.currentTime||0
+   stopVideo()
+   $('#status').textContent='Caricamento…'
+   firstVideo(i,session).catch(()=>{if(active())playbackError('Video momentaneamente non disponibile.')})
  }
- let won=false
- const next=async()=>{
-   while(!won&&run===generation&&candidates.length){
-     const candidate=await probe(candidates.shift()).catch(()=>null)
-     if(candidate){won=true;return candidate}
-   }
-   throw Error('Nessuna fonte')
+ v.onwaiting=()=>{
+   if(!current()||v.paused||v.ended)return
+   clearTimeout(startTimer)
+   startTimer=setTimeout(()=>{if(current()&&!v.paused&&!v.ended&&v.readyState<3)retry()},15000)
  }
- const winner=await Promise.any(Array.from({length:Math.min(3,candidates.length)},next)).catch(()=>null)
- if(run!==generation)return
- if(winner){
-   const other=urls.filter(x=>x!==winner.url&&!failed.has(x))
-   attempts.delete(winner.cancel)
-   for(const cancel of [...attempts])cancel()
-   const previous=v
-   v=winner.video
-   v.controls=true
-   v.muted=false
-   previous.replaceWith(v)
-   previous.pause()
-   previous.removeAttribute('src')
-   previous.load()
-   hlsPlayer=winner.hls
-   bindVideo()
-   if(v.currentTime>0)v.currentTime=0
-   restoreTime(i)
-   const retry=()=>{
-     if(generation!==run)return
-     clearTimeout(startTimer)
-     if(other.length){
-       files[i]=other
-       stopVideo()
-       v.pause()
-       firstVideo(i,other)
-     }
-     else playbackError('Il video non è più disponibile.')
-   }
-   v.onerror=retry
-   if(hlsPlayer)hlsPlayer.on(window.Hls.Events.ERROR,(_,error)=>{if(error.fatal)retry()})
-   v.onwaiting=()=>{
-     if(run!==generation||v.paused||v.ended)return
-     clearTimeout(startTimer)
-     startTimer=setTimeout(()=>{if(!v.paused&&!v.ended&&v.readyState<3)retry()},15000)
-   }
-   v.onplaying=()=>{
-     if(run!==generation)return
-     clearTimeout(startTimer)
-     $('#status').textContent=''
-   }
-   startTimer=setTimeout(retry,12000)
-   try{await v.play()}catch(e){
-     if(generation!==run)return
-     if(e.name==='NotAllowedError'){clearTimeout(startTimer);$('#status').textContent='Il browser richiede un tocco sul video per avviare l’audio.'}
-     else retry()
-   }
-   return
+ v.onplaying=()=>{
+   if(!current())return
+   clearTimeout(startTimer)
+   $('#status').textContent=''
  }
- if(run===generation)playbackError(short?'La fonte ha restituito solo una clip.':'Nessuna fonte ha fornito un video riproducibile.')
+ winner.setFailure(retry)
+ if(!current())return
+ startTimer=setTimeout(retry,12000)
+ try{await v.play()}catch(e){
+   if(!current())return
+   if(e.name==='NotAllowedError'){clearTimeout(startTimer);$('#status').textContent='Premi ▶ per avviare.'}
+   else if(e.name!=='AbortError'||!v.paused)retry()
+   else clearTimeout(startTimer)
+ }
 }
 document.addEventListener('error',e=>{
  const image=e.target
