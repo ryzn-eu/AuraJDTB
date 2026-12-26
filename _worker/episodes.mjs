@@ -60,13 +60,15 @@ export function direct(html,url){
     const value=web(absolute(raw,url))
     if(value&&videoURL(value)&&!/trailer|teaser|preview|preroll|\/(?:ads?|taunt|promo)\//i.test(value))links.push(value)
   }
-  const visit=(data,depth=0)=>{
+  const visit=(data,depth=0,media=false)=>{
     if(!data||depth>5||links.length>24)return
     if(typeof data==='string')return add(data)
-    if(Array.isArray(data))return data.slice(0,24).forEach(item=>visit(item,depth+1))
+    if(Array.isArray(data))return data.slice(0,24).forEach(item=>visit(item,depth+1,media))
     if(/trailer|teaser|preview|advert/i.test(data.name||data.title||''))return
+    if(data.drm||data.licenseUrl||/^(audio|image|text)\//i.test(data.type||''))return
+    if(media&&typeof data.url==='string')add(data.url)
     if(typeof data.url==='string'&&/^(?:VideoObject|video\/|application\/(?:x-mpegurl|vnd\.apple\.mpegurl))/i.test(data['@type']||data.type||''))add(data.url)
-    for(const key of ['file','src','source','sources','contentUrl','video','@graph','playlist','hls','streams','renditions'])if(Object.hasOwn(data,key))visit(data[key],depth+1)
+    for(const key of ['file','src','source','sources','contentUrl','video','@graph','playlist','hls','mp4','streams','renditions'])if(Object.hasOwn(data,key))visit(data[key],depth+1,['sources','source','hls','mp4','streams','renditions'].includes(key))
   }
   if(/^\s*[\[{]/.test(html)){
     try{visit(JSON.parse(html))}catch{}
@@ -75,6 +77,15 @@ export function direct(html,url){
     try{visit(JSON.parse(json))}catch{}
   }
   const markup=html.replace(/<(script|noscript|style)\b[^>]*>[\s\S]*?<\/\1>/gi,'').replace(/<audio\b[^>]*>[\s\S]*?<\/audio>/gi,'')
+  // Accept declarative JSON in player configuration, never execute page scripts.
+  for(const [tag] of markup.matchAll(/<(?:video|div|source)\b[^>]{1,4096}>/gi)){
+    if(/(?:class|id)=["'][^"']*(?:trailer|preview|teaser|preroll)/i.test(tag))continue
+    for(const [,,value] of tag.matchAll(/\sdata-(?:sources|playlist)\s*=\s*(["'])(.*?)\1/gi)){
+      if(!value)continue
+      try{visit({sources:JSON.parse(value.replaceAll('&quot;','"'))})}catch{}
+    }
+  }
+
   for(const [tag] of markup.matchAll(/<(?:meta|video|source|a|link|div|button|li)\b[^>]{1,4096}>/gi)){
     if(!/\.(?:mp4|mkv|webm|m3u8|ogv|mov|m4v)\b/i.test(tag))continue
     if(/trailer|preview|teaser|preroll|type=["'](?:image|audio)/i.test(tag))continue

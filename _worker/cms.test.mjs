@@ -526,7 +526,7 @@ test('Public alternatives remain available alongside a failed host and a nested 
  assert.deepEqual(data.streams,[root+'a.mp4',root+'b.m3u8'])
  const r=await playback(data,'https://www.auratv.it','unused')
  assert.deepEqual(r.streams,data.streams)
- assert.deepEqual(calls,['https://mload.cam/?v=ValidId12',uq,'https://vixsrc.to/movie/42/'])
+ assert.deepEqual(calls,['https://mload.cam/?v=ValidId12',uq,'https://vixsrc.to/movie/42/',root+'b.m3u8'])
  assert.deepEqual(direct('<link itemprop="contentUrl" href="/film.mp4"><div data-video="/ads/skip.mp4"></div><div data-file="/locked.mp4?token=hidden"></div>',root),[root+'film.mp4'])
 })
 test('Search both parts of a split series and never take an episode from another year',async t=>{
@@ -544,4 +544,26 @@ test('Search both parts of a split series and never take an episode from another
  assert.deepEqual((await get('2005')).streams,['https://media.example.org/s21e1.mp4'])
  assert.equal((await get('2026')).streams,undefined)
  assert.equal(calls.filter(s=>s.includes('/episodio/')).length,1)
+})
+test('Public multi-format player JSON retains alternatives and ignores clips, non-video and locked media',async()=>{
+ const {direct}=await import('./episodes.mjs')
+ const root='https://media.example.org/'
+ const config={sources:[{url:'one.m3u8'},{mp4:'two.mp4'},{url:'two.mp4'},{url:'ad.mp4',title:'Trailer'},{url:'audio.mp4',type:'audio/mp4'},{url:'hidden.mp4',drm:true}]}
+ assert.deepEqual(direct(JSON.stringify(config),root),[root+'one.m3u8',root+'two.mp4'])
+ assert.deepEqual(direct(`<div data-sources='${JSON.stringify(config.sources)}'></div>`,root),[root+'one.m3u8',root+'two.mp4'])
+})
+test('Cloud preflight reads public HLS only and keeps video and unknown fallbacks',async t=>{
+ const {prepareStreams}=await import('./playback.mjs')
+ const root='https://media.example.org/'
+ const streams=['promo.m3u8','a.mp4','auth.m3u8?token=x','bad.m3u8','complete.m3u8'].map(x=>root+x)
+ const calls=[]
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+   assert.equal(options.credentials,'omit')
+   calls.push(url)
+   if(url.includes('bad'))throw Error()
+   return new Response('#EXTM3U\n#EXTINF:'+(url.includes('promo')?30:3000)+',\nfile.ts\n#EXT-X-ENDLIST')
+ })
+ const data=await prepareStreams({streams})
+ assert.deepEqual(calls,[streams[0],streams[3],streams[4]])
+ assert.deepEqual(data.streams,[streams[4],streams[1],streams[2],streams[3],streams[0]])
 })

@@ -297,6 +297,7 @@ async function firstVideo(i,urls){
    restoreTime(i)
    const retry=()=>{
      if(generation!==run)return
+     clearTimeout(startTimer)
      const other=urls.filter(x=>x!==winner.url)
      if(other.length){
        files[i]=other
@@ -308,10 +309,16 @@ async function firstVideo(i,urls){
    }
    v.onerror=retry
    if(hlsPlayer)hlsPlayer.on(window.Hls.Events.ERROR,(_,error)=>{if(error.fatal)retry()})
-   v.onplaying=()=>{if(run===generation)$('#status').textContent=''}
+   // canplay alone does not mean playback has started.
+   v.onplaying=()=>{
+     if(run!==generation)return
+     clearTimeout(startTimer)
+     $('#status').textContent=''
+   }
+   startTimer=setTimeout(retry,12000)
    try{await v.play()}catch(e){
      if(generation!==run)return
-     if(e.name==='NotAllowedError')$('#status').textContent='Il browser richiede un tocco sul video per avviare l’audio.'
+     if(e.name==='NotAllowedError'){clearTimeout(startTimer);$('#status').textContent='Il browser richiede un tocco sul video per avviare l’audio.'}
      else retry()
    }
    return

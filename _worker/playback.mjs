@@ -1,4 +1,4 @@
-import {bodyText} from './catalog.mjs'
+import {bodyText,web} from './catalog.mjs'
 import {browserPlayer,videoURL} from '../players.mjs'
 
 // Read the first media field from the provider's public player configuration.
@@ -73,7 +73,7 @@ async function directLink(id,key){
 // Only a Play gesture can request playback of a published catalog item.
 export async function playback(data,origin,apiKey){
   // A publicly declared stream can be tried immediately, with no form or paid API request.
-  if(data.streams?.length)return {...data,playbackStatus:'candidate'}
+  if(data.streams?.length)return prepareStreams({...data,playbackStatus:'candidate'})
   if(!data.embeds?.length)return data
   const key=typeof apiKey==='string'?apiKey.trim():''
   const links=new Map()
@@ -115,4 +115,31 @@ async function playForm(link,origin){
     if(stream)return {streams:[stream]}
     return {...data,playbackStatus:report.status}
   }catch{return {...data,unavailable:true}}
+}
+
+// Inspect only public manifests already resolved for a published item.
+// Never proxy segments or pass cookies. A network failure in the Worker
+// doesn't imply the user's browser will fail, so keep unknowns as backups.
+export async function prepareStreams(data){
+  if(!data.streams?.length||data.streams.length===1)return data
+  let budget=3
+  const checks=await Promise.all(data.streams.map(async url=>{
+    if(!web(url)||!/^https:\/\/[^?#]+\.m3u8$/i.test(url)||budget--<=0)return 'unknown'
+    try{
+      const response=await fetch(url,{redirect:'error',credentials:'omit',
+        signal:AbortSignal.timeout(1600),cf:{cacheTtlByStatus:{'200':15,'400-599':0}}})
+      if(!response.ok){await response.body?.cancel();return 'unknown'}
+      const text=(await bodyText(response,256000)).trim()
+      if(!text.startsWith('#EXTM3U'))return 'unknown'
+      if(/^#EXT-X-STREAM-INF:/m.test(text))return 'manifest'
+      const durations=Array.from(text.matchAll(/^#EXTINF:([\d.]+),/gm),m=>Number(m[1]))
+      if(!durations.length||!/^#EXT-X-ENDLIST\s*$/m.test(text))return 'unknown'
+      const seconds=durations.reduce((sum,n)=>sum+n,0)
+      return seconds>60?'manifest':seconds>0?'short':'unknown'
+    }catch{return 'unknown'}
+  }))
+  const streams=['manifest','unknown'].flatMap(state=>data.streams.filter((_,i)=>checks[i]===state))
+  // Keep short films available. The client applies the title-specific duration rule.
+  streams.push(...data.streams.filter((_,i)=>checks[i]==='short'))
+  return {...data,streams}
 }
