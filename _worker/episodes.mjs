@@ -66,11 +66,18 @@ export function episodes(html,u){
     }
   }
   if(u.hostname==='eurostream.buzz'||u.hostname==='eurostreamings.digital'){
-    let language=''
+    let language='',saga=false
+    const absoluteNumbering=/category-anime-cartoni-animati/i.test(html)&&/Saga [^<]{1,120}\(ep\. 1 - /i.test(html)
     for(const line of html.split(/<br\s*\/?>|\n/i)){
       const heading=line.replace(/<[^>]*>/g,' ')
       if(/\bstagione\b/i.test(heading)&&/\bita\b/i.test(heading))language=/\bsub\s*ita\b/i.test(heading)?'SUB ITA':'ITA'
-      const match=line.match(/(?:^|>)\s*(\d{1,3})(?:&#215;|×|x)(\d{1,4})\b/i)
+      if(absoluteNumbering&&/su-spoiler-title/i.test(line)){
+        saga=/\bSaga\b/.test(heading)
+        language=/\bsub\s*ita\b/i.test(heading)?'SUB ITA':'ITA'
+      }
+      const numeric=saga&&line.match(/^\s*(\d{3,4})\s+[^<]{0,250}<a\s/i)
+      if(numeric&&list.has('S1 E'+Number(numeric[1])))continue
+      const match=numeric?Object.assign([numeric[1],'1',numeric[1]],{index:line.indexOf(numeric[1])}):line.match(/(?:^|>)\s*(\d{1,3})(?:&#215;|×|x)(\d{1,4})\b/i)
       if(!match)continue
       const media=Array.from(line.matchAll(/href\s*=\s*["'](https:\/\/[^"']+)/gi),m=>absolute(m[1],u))
       if(!media.length)continue
@@ -261,7 +268,7 @@ export async function discover(html,u,index,variant=0,mode='',ctx=context()){
   if(choice?.variants){
     if(mode==='info')return {info:choice.title?{episodeTitle:choice.title}:{}}
     const result=await extractors.run({host:u.hostname,choice,variant,languages},ctx)
-    return {...result,episode:row[0],languages}
+    return {...result,episode:row[0],languages,anime:/category-anime-cartoni-animati/i.test(html)}
   }
   if(choice?.url&&u.hostname==='www.animeworld.ac'&&mode!=='info'){
     const result=await extractors.run({host:u.hostname,choice},ctx)

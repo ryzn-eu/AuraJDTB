@@ -128,8 +128,16 @@ async function catalog(db,ctx){
     if(!years.has(key))years.set(key,new Set())
     if(movie.year)years.get(key).add(String(movie.year))
   }
+  // The same published page may occur on more than one staff list.
+  // Keep different pages and editions, but resolve each identical page only once.
+  const resolvedPages=new Set()
   for(const movie of entries){
       if(movie.directory)continue
+      if(movie.page&&movie.pending){
+        const id=JSON.stringify([movie.page,groupKey(movie),movie.year,movie.languageFilter||'all'])
+        if(resolvedPages.has(id))continue
+        resolvedPages.add(id)
+      }
       delete movie.languageFilter
       delete movie.page
       if(movie.checkAfter&&(!movie.metaVersion||/altadefinizione|cb01/i.test(movie.description)))delete movie.description
@@ -257,7 +265,7 @@ export default {
   async scheduled(_event,env,ctx){ctx.waitUntil(maintain(env.DB))},
   async fetch(req,env,ctx){
     const route=new URL(req.url).pathname
-    if(route==='/version'&&req.method==='GET')return reply({engine:'AuraTV Stream Engine',version:39})
+    if(route==='/version'&&req.method==='GET')return reply({engine:'AuraTV Stream Engine',version:40})
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors})
     try{
       if(route==='/guide'&&req.method==='GET')return await guide(req,ctx,cors)
@@ -271,7 +279,9 @@ export default {
         const attempts=[]
         const session=context({signal:req.signal,report:row=>attempts.push(safeAttempt(row))})
         session.expand=params.get('expand')==='1'
-        session.inlinePlayer=params.get('player')==='39'
+        session.player40=params.get('player')==='40'
+        session.inlinePlayer=session.player40||params.get('player')==='39'
+        session.fallback=session.player40&&params.get('fallback')==='1'&&params.get('variant')==='auto'
         return await media(env.DB,params,async(data,status)=>{
           if(status)return reply(data,status)
           const result=candidates(await playback(data,origin,env.UQLOAD_API_KEY,session))

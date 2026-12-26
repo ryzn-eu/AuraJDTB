@@ -15,7 +15,7 @@ export function safeAttempt(row){
    state:states.has(row.state)?row.state:'network'}
 }
 function outcome(data){
- return data.streams?.length?'candidate':data.blocked?'denied':data.missing?'missing':
+ return data.streams?.length?'candidate':data.inline||data.sameTab?'external':data.blocked?'denied':data.missing?'missing':
    data.playbackStatus==='preview'?'short':data.externalPlayer||data.embeds?.length?'external':data.unavailable?'network':'empty'
 }
 async function record(db,id,playId,key,scope,attempts){

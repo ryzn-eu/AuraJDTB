@@ -259,7 +259,7 @@ async function firstVideo(i,session){
  if(!winner&&session.inline){
    const frame=document.createElement('iframe')
    frame.id='inlineFilm'
-   frame.title='Riproduci film'
+   frame.title=$('#filmName').textContent
    frame.sandbox='allow-scripts allow-forms allow-same-origin allow-presentation'
    frame.allow='autoplay; fullscreen; picture-in-picture'
    frame.referrerPolicy='origin'
@@ -268,10 +268,23 @@ async function firstVideo(i,session){
    $('#pip').hidden=true
    $('#status').textContent=''
    v.after(frame)
+   if(session.sameTab){
+     const change=document.createElement('button')
+     change.className='btn'
+     change.textContent='Cambia lettore'
+     change.onclick=()=>{if(active())location.assign(session.sameTab)}
+     $('#tracks').replaceChildren(change)
+   }
    signal.addEventListener('abort',()=>frame.remove(),{once:true})
    return
  }
- if(!winner)return playbackError(session.maintenance?'Video in manutenzione.':'Video momentaneamente non disponibile.')
+ if(!winner&&session.sameTab){
+   $('#status').textContent='Apertura del video…'
+   location.assign(session.sameTab)
+   return
+ }
+ if(!winner)return playbackError(session.noEpisode?'Non ci sono ancora episodi disponibili.':
+   session.maintenance?'Video in manutenzione.':session.denied?'Le fonti non consentono la riproduzione.':'Video momentaneamente non disponibile.')
  const previous=v
  activeVideo=winner
  v=winner.video

@@ -43,3 +43,12 @@ export function embeddedFilm(value){
  const page=browserPlayer(value)
  return page.startsWith('https://uqload.vc/e/')?page:''
 }
+
+// A top-level player may only open the movie or the requested episode.
+// A TV show never falls back to a movie or to the provider's default episode.
+export function matchedVix(value,key=''){
+ const page=embedURL(value)
+ if(!key)return /^https:\/\/vixsrc\.to\/movie\/[1-9]\d*\/?$/.test(page)?page:''
+ const tv=page.match(/^https:\/\/vixsrc\.to\/tv\/[1-9]\d*\/(\d+)\/(\d+)\/?$/)
+ return tv&&key==='S'+Number(tv[1])+' E'+Number(tv[2])?page:''
+}

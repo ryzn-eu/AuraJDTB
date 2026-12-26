@@ -1,7 +1,7 @@
 import {context} from './extractors.mjs'
 import {pool} from '../stream-engine.mjs'
 import {bodyText,web} from './catalog.mjs'
-import {browserPlayer,embeddedFilm,videoURL} from '../players.mjs'
+import {browserPlayer,embeddedFilm,matchedVix,videoURL} from '../players.mjs'
 
 // Read the first media field from the provider's public player configuration.
 // The base-36 dictionary is data. Never run downloaded scripts or modify the URL.
@@ -80,9 +80,17 @@ export async function playback(data,origin,apiKey,ctx=context()){
   const key=typeof apiKey==='string'?apiKey.trim():''
   // The host serves only a short clip when its own player is not used.
   // Let the viewer start the official, isolated player with its normal controls.
-  if(ctx.inlinePlayer&&!key&&data.provider==='guardaplay.autos'&&!data.episode){
-    const inline=data.embeds.map(embeddedFilm).find(url=>url&&!ctx.denied.has(url))
-    if(inline)return {...data,inline,playbackStatus:data.streams?.length?'candidate':'external'}
+  const film=data.provider==='guardaplay.autos'&&!data.episode
+  const series=data.episode&&['guardoseries.autos','eurostreamings.digital','eurostream.buzz','guardaseriex.fun'].includes(data.provider)
+  if(ctx.inlinePlayer&&(film||ctx.player40&&series)){
+    const eligible=data.embeds.filter(url=>!ctx.denied.has(url))
+    const inline=eligible.map(embeddedFilm).find(Boolean)
+    const sameTab=ctx.player40&&eligible.map(url=>matchedVix(url,data.episode)).find(Boolean)
+    if(inline||sameTab){
+      data={...data,...(inline?{inline}:{}),...(sameTab?{sameTab}:{}),
+        playbackStatus:data.streams?.length?'candidate':'external'}
+      if(!key)return data
+    }
   }
   const links=new Map()
   for(const value of data.embeds){

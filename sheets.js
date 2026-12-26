@@ -137,7 +137,8 @@ function seasonEpisode(i,num){
  const recent=m.episode||historyTV[filmKey(i)]?.episode
  const labels=m.labels||[]
  if(recent&&(!num||episodeSeason(recent)===num)&&(!labels.length||labels.includes(recent)))return recent
- return labels.find(key=>!num||episodeSeason(key)===num)||m.firstEpisode||''
+ const available=labels.filter(key=>!num||episodeSeason(key)===num)
+ return available.find(key=>episodeNo(key)>0)||available[0]||m.firstEpisode||''
 }
 function showStory(i){
  const item=additions.get(i)
@@ -285,7 +286,8 @@ async function movieLinks(i,requested,signal,session){
  }
  const lookups=new Set()
  const add=(id,episode='')=>{
-   const path=service+'/media?id='+encodeURIComponent(id)+'&player=39&variant=auto&expand=1'
+   const path=service+'/media?id='+encodeURIComponent(id)+'&player=40&variant=auto&expand=1'
+     +(id===item.playId?'&fallback=1':'')
    lookups.add(path+(episode?'&key='+encodeURIComponent(episode):''))
  }
  if(item.pending&&!item.grouped){
@@ -307,8 +309,14 @@ async function movieLinks(i,requested,signal,session){
  const queueSize=queue.length
  await Promise.all(Array.from({length:Math.min(4,queueSize)},worker))
  const result=responses.find(r=>r.streams?.length)||responses.find(r=>r.playbackStatus==='preview')||responses.find(r=>r.externalPlayer)||responses[0]||data
- const {videoURL,embeddedFilm}=await import('./players.mjs?v=studio39')
- if(session&&!key)session.inline=responses.filter(r=>r.provider==='guardaplay.autos').map(r=>embeddedFilm(r.inline)).find(Boolean)
+ const {videoURL,embeddedFilm,matchedVix}=await import('./players.mjs?v=studio40')
+ if(session){
+   const eligible=responses.filter(r=>key?r.episode===key:!r.episode&&!item.series)
+   session.inline=eligible.map(r=>embeddedFilm(r.inline)).find(Boolean)
+   session.sameTab=eligible.map(r=>matchedVix(r.sameTab,key)).find(Boolean)
+   session.noEpisode=item.series&&!key&&!data.unavailable
+   session.denied=responses.some(r=>r.blocked)
+ }
  const backup=!key?data.streams||[]:[]
  const urls=[...new Set([...direct,...responses.flatMap(r=>r.streams||[]),...backup].map(videoURL).filter(Boolean))]
  return {urls,key,result}

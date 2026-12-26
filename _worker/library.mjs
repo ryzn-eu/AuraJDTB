@@ -1,6 +1,7 @@
 import {classify,visible,describe,pool} from '../stream-engine.mjs'
 import {context} from './extractors.mjs'
 import {web} from './catalog.mjs'
+import {expandPlayback} from './alternatives.mjs'
 import {source,readChannel,alternateSeries,euroSeries,channelRoot} from './sites.mjs'
 import {combine,plain} from './metadata.mjs'
 import {resolveAll} from './episodes.mjs'
@@ -77,6 +78,7 @@ export async function media(db,params,reply,ctx=context()){
   ctx.source={id:row.source_id,playId:film.playId}
   const catalog=params.get('details')==='1'&&!info&&index===null&&label===null
   const result=await resolveFilm(film,{variant,info,index,label,row,catalog},ctx)
+  if(ctx.fallback&&!info&&!catalog&&index===null)return reply(await expandPlayback(film,result,label,ctx))
   return reply(result)
 }
 
@@ -103,7 +105,7 @@ export async function resolveFilm(film,{variant='auto',info=false,index=null,lab
   const labels=result.episodes||second.episodes?
     [...new Set([...(result.episodes||[]),...(second.episodes||[])])].sort((a,b)=>a.localeCompare(b,'it',{numeric:true})):undefined
   return {
-    ...metadata,episode:result.episode||second.episode,extractor:result.extractor||second.extractor,
+    ...metadata,anime:result.anime||undefined,episode:result.episode||second.episode,extractor:result.extractor||second.extractor,
     matchStatus:useOther?(second.matchStatus||((second.episode||second.episodes)?'matched':second.issue||second.unavailable?'unavailable':'no-match')):undefined,
     episodes:labels,titles:{...second.titles,...result.titles},info:joined(result.info||{},second.info||{}),
     embeds:orderedEmbeds([...(result.embeds||[]),...(second.embeds||[])]),

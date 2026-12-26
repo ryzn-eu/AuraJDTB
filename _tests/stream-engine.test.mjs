@@ -213,3 +213,79 @@ test('Additional channel roots allow title pages only',async()=>{
    assert.equal(source(new URL('/login',url).href),undefined)
  }
 })
+test('Series alternatives require a listed season and episode and a matching player ID',async()=>{
+ const {listedPlayer}=await import('../_worker/alternatives.mjs')
+ const {matchedVix}=await import('../players.mjs')
+ const page='https://guardaseriex.fun/serie-tv/123-a-show-streaming'
+ const base='https://vixsrc.to/tv/123'
+ const props=episode=>JSON.stringify({alt:{base,stagioni:[[2,[1,4]]],s:2,e:episode}})
+ assert.equal(listedPlayer(JSON.stringify(props(4)),page,'S2 E4'),base+'/2/4')
+ assert.equal(listedPlayer(props(3),page,'S2 E3'),'')
+ assert.equal(listedPlayer(props(4),page,'S1 E4'),'')
+ assert.equal(listedPlayer(props(4),page.replace('123','124'),'S2 E4'),'')
+ for(const invalid of [base+'/1/4',base+'/2/4?redirect=1',base+'/2/4#x','https://vixsrc.to/movie/123','https://vixsrc.to.evil.org/tv/123/2/4'])assert.equal(matchedVix(invalid,'S2 E4'),'')
+ assert.equal(matchedVix(base+'/2/4',''),'')
+})
+test('Auto playback keeps Uqload inside Aura, with one matching same-tab backup',async()=>{
+ const {playback}=await import('../_worker/playback.mjs')
+ const ctx=Object.assign(context(),{player40:true,inlinePlayer:true})
+ const inline='https://uqload.vc/e/abcdefghijkl'
+ const sameTab='https://vixsrc.to/tv/42/2/4'
+ const data={provider:'eurostreamings.digital',episode:'S2 E4',embeds:[sameTab+'0',inline,sameTab],streams:[]}
+ const result=await playback(data,root,'',ctx)
+ assert.equal(result.inline,inline)
+ assert.equal(result.sameTab,sameTab)
+ ctx.denied.add(inline)
+ ctx.denied.add(sameTab)
+ const denied=await playback(data,root,'',ctx)
+ assert.equal(denied.inline,undefined)
+ assert.equal(denied.sameTab,undefined)
+})
+test('Eurostream fallback runs only for a published matching episode at Play',async t=>{
+ const db=local()
+ const {id}=await manage(db,'save',{name:'TV',cards:[{page:'https://eurostreamings.digital/my-show/',title:'My Show',year:'2025'}]})
+ await manage(db,'publish',{id,publish:true})
+ const [{playId}]=await films(db)
+ let year='2025'
+ const calls=[]
+ t.mock.method(globalThis,'fetch',async url=>{
+   calls.push(url)
+   const host=new URL(url).hostname
+   if(host==='eurostreamings.digital')return new Response('1x01 Pilot <a href="https://clicka.cc/path">Video</a>')
+   if(host!=='guardaseriex.fun')return new Response('',{status:403})
+   if(url.includes('/cerca?'))return new Response('<a href="/serie-tv/42-my-show" title="My Show"></a>')
+   if(url.includes('/serie-tv/'))return new Response('<title>My Show streaming ITA ('+year+') - Guardaserie</title><h1>My Show</h1><a href="/guarda/42-my-show/1-1"></a>')
+   return new Response('{"alt":{"base":"https://vixsrc.to/tv/42","stagioni":[[1,[1]]],"s":1,"e":1}}')
+ })
+ const get=async(key,method='POST')=>(await app.fetch(new Request(root+'media?id='+playId+'&key='+key+'&player=40&variant=auto&fallback=1',{method,headers:{Origin:'https://www.auratv.it'}}),{DB:db},{})).json()
+ assert.equal((await get('S1 E2')).sameTab,undefined)
+ assert.equal((await get('S1 E1','GET')).sameTab,undefined)
+ assert.equal(calls.some(url=>url.includes('guardaseriex')),false)
+ assert.equal((await get('S1 E1')).sameTab,'https://vixsrc.to/tv/42/1/1')
+ year='2021'
+ assert.equal((await get('S1 E1')).sameTab,undefined)
+})
+test('A matching AnimeWorld edition can recover an AnimeSaturn episode, preserving its language',async t=>{
+ const {expandPlayback}=await import('../_worker/alternatives.mjs')
+ const film={page:'https://www.animesaturn.net/anime/a-show',title:'A Show (ITA)'}
+ const row={provider:'www.animesaturn.net',streams:[],episode:'S1 E1'}
+ let label='A Show'
+ t.mock.method(globalThis,'fetch',async url=>{
+   if(url.includes('/search?'))return new Response('<a href="/play/a-show.abc" class="name">'+label+'</a>')
+   if(url.endsWith('/play/a-show.abc'))return new Response('<a href="/play/a-show.abc/xyz" data-episode-num="1"></a>')
+   return Response.json({name:'xyz',grabber:root+'ok.mp4'})
+ })
+ const read=()=>expandPlayback(film,row,'S1 E1',context())
+ assert.deepEqual((await read()).streams,[])
+ label=film.title
+ assert.deepEqual((await read()).streams,[root+'ok.mp4'])
+ assert.deepEqual((await expandPlayback(film,row,'S1 E2',context())).streams,[])
+})
+test('Absolute numbering in saga listings ignores repeated numbers from spin-offs',async()=>{
+ const {episodes}=await import('../_worker/episodes.mjs')
+ const url=new URL('https://eurostreamings.digital/anime/')
+ const html='<article class="category-anime-cartoni-animati">\n<div class="su-spoiler-title">Saga Uno (ep. 1 - 53)</div>\n001 Pilot <a href="https://example.org/a.mp4">Video</a><br>002 Next <a href="https://example.org/b.mp4">Video</a><br>001 Another <a href="https://example.org/c.mp4">Video</a>'
+ const rows=episodes(html,url)
+ assert.deepEqual(rows.map(([key])=>key),['S1 E1','S1 E2'])
+ assert.deepEqual(rows[0][1].variants.get('ITA'),['https://example.org/a.mp4'])
+})

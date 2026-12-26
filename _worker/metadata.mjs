@@ -30,7 +30,8 @@ export function metadata(html,u){
   const wide=html.match(/<img\b[^>]{0,800}class=["']aligncenter["'][^>]*>/i)?.[0]
   const intro=plain(html.match(/<p\b[^>]*>[^<]{0,300}(?:Serie TV|film di genere)[^<]{0,800}/i)?.[0],1200)
   const genre=fields.get('genere')||intro.match(/di genere ([^,.]{2,52})(?:,|\s+(?:iniziat|del\b|andat))/i)?.[1]||''
-  const year=(fields.get('pubblicazione')||fields.get('anno')||tags.get('video:release_date')||intro.match(/(?:nel|del|dal) ((?:19|20)\d\d)/i)?.[1]||'').match(/(?:19|20)\d\d/)?.[0]
+  const calendar=u.hostname==='guardaplay.autos'&&html.match(/<span class="year fa-calendar[^"]*">((?:19|20)\d\d)<\/span>/i)?.[1]
+  const year=(calendar||fields.get('pubblicazione')||fields.get('anno')||tags.get('video:release_date')||intro.match(/(?:nel|del|dal) ((?:19|20)\d\d)/i)?.[1]||'').match(/(?:19|20)\d\d/)?.[0]
   const rating=Number(fields.get('tmdb'))
   const description=plain(desc||tags.get('og:description')||tags.get('description'),1100)
     .replace(/^.{0,200}?\bstreaming\b[^.]{0,135}\.\s*/i,'')
