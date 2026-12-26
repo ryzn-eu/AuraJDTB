@@ -1,6 +1,6 @@
 import {web,bodyText} from './catalog.mjs'
 import {plain,attr,metadata} from './metadata.mjs'
-import {embedURL,videoURL} from '../players.mjs'
+import {browserPlayer,embedURL,videoURL} from '../players.mjs'
 
 const frameHosts=new Set(['mloadm.cam','uqload.vc','vixsrc.to','uprot.net','clicka.cc','safego.cc'])
 const unique=items=>[...new Set(items)]
@@ -153,5 +153,6 @@ export async function discover(html,u,index,variant=0,mode=''){
   const links=media||frames(html,page)
   const streams=media?[]:direct(html,page)
   const result=await resolveAll(links)
-  return {...result,info,streams:unique([...streams,...result.streams]).slice(0,12),episode:row?.[0],languages}
+  const embeds=unique(links.map(browserPlayer).filter(Boolean)).slice(0,8)
+  return {...result,embeds,info,streams:unique([...streams,...result.streams]).slice(0,12),episode:row?.[0],languages}
 }

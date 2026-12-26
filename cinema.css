@@ -397,3 +397,7 @@ button.tile{min-width:0}
 #account.updates:after{content:'';position:absolute;top:-.1em;right:-.1em;width:.6em;height:.6em;background:var(--pink);border:2px solid #13151d;border-radius:50%}
 #account{position:relative}
 #story .ep .still>img{object-position:center 25%}
+#detail:has(.externalPlayer){width:min(98vw,145vh);padding:.75rem}
+.externalPlayer{display:block;width:100%;aspect-ratio:16/9;max-height:68vh;border:0;background:#000}
+#detail.large .externalPlayer,#detail:fullscreen .externalPlayer{height:calc(100% - 9rem);max-height:none}
+#status select{color:white;background:#202033;border:1px solid #83839c;border-radius:.6em;padding:.6em;font:inherit}

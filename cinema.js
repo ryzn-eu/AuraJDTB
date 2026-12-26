@@ -234,9 +234,42 @@ function restoreTime(i){
  if(v.readyState)seek()
  else v.onloadedmetadata=seek
 }
+function showEmbedded(links){
+ stopVideo()
+ v.pause()
+ v.removeAttribute('src')
+ v.load()
+ v.hidden=true
+ $('#pip').hidden=true
+ const status=$('#status')
+ status.textContent=''
+ const label=document.createElement('label')
+ label.textContent='Lettore esterno '
+ const select=document.createElement('select')
+ for(const url of links)select.add(new Option(new URL(url).hostname,url))
+ label.append(select)
+ const retry=document.createElement('button')
+ retry.className='btn'
+ retry.textContent='Ricarica'
+ status.append(label,retry,document.createTextNode(' Premi Play nel video. Se non parte, prova un altro lettore.'))
+ function load(){
+   detail.querySelector('.externalPlayer')?.remove()
+   const frame=document.createElement('iframe')
+   frame.className='externalPlayer'
+   frame.title=$('#filmName').textContent+' · '+new URL(select.value).hostname
+   frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation')
+   frame.referrerPolicy='strict-origin-when-cross-origin'
+   frame.allow='autoplay; fullscreen; picture-in-picture; encrypted-media'
+   frame.src=select.value
+   status.before(frame)
+ }
+ retry.onclick=select.onchange=load
+ load()
+}
 async function openFilm(i,key){
  const item=additions.get(i)
  if(!item)return
+ detail.querySelector(".externalPlayer")?.remove()
  const ticket=++playbackTicket
  stopVideo()
  playing=i
@@ -255,10 +288,11 @@ async function openFilm(i,key){
  show(detail)
  if(item.station)return startVideo(i)
  try{
-   const {urls,key:actual,result}=await movieLinks(i,episode)
+   const {urls,key:actual,result,embeds}=await movieLinks(i,episode)
    if(ticket!==playbackTicket||!detail.open)return
    item.episode=actual||undefined
    $('#filmName').textContent=[title,actual].filter(Boolean).join(' · ')
+   if(!urls.length&&embeds.length)return showEmbedded(embeds)
    if(!urls.length){
       const reason=result.blocked&&result.missing?'Accesso negato da una fonte. Episodio assente su un’altra.':
        result.missing?'Episodio assente alla fonte.':result.blocked?'Una fonte ha negato l’accesso. Nessun altro video disponibile.':
@@ -302,6 +336,7 @@ story.onclose=()=>{
 }
 detail.onclose=()=>{
  playbackTicket++
+ detail.querySelector(".externalPlayer")?.remove()
  const id=playing
  playing=-1
  stopVideo()

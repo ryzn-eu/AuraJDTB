@@ -28,3 +28,11 @@ export function videoURL(value){
   }catch{}
   return ''
 }
+
+// Browser-only embeds. Never fetch these URLs as media or accept arbitrary queries.
+export function browserPlayer(raw){
+  if(typeof raw!=='string'||raw.length>512)return ''
+  if(/^https:\/\/mload\.cam\/\?v=[a-zA-Z0-9_-]{5,48}$/.test(raw))return raw
+  if(/^https:\/\/uqload\.vc\/e\/([a-z0-9]{12})(?:\?strm\d+\.uqload\.vc\/i\/\d+\/\d+\/\1)?$/.test(raw))return raw
+  return embedURL(raw)
+}

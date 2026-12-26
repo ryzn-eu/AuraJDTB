@@ -276,3 +276,13 @@ test('S1 E1 keeps a working sibling when the first nested host denies access',as
   assert.deepEqual(result.streams,['https://example.org/one.m3u8'])
   assert.equal(seen.length,3)
 })
+test('expose only validated browser players for the selected episode',async t=>{
+ const {discover}=await import('./episodes.mjs')
+ const {browserPlayer}=await import('../players.mjs')
+ const url='https://mload.cam/?v=ValidId12'
+ for(const bad of [url+'&next=evil',url+'#x',url.replace('.cam','.cam.evil'),'https://uqload.vc/e/abcdefghijkl?other','javascript:alert(1)'])assert.equal(browserPlayer(bad),'')
+ t.mock.method(globalThis,'fetch',async()=>new Response('<iframe data-src="'+url+'"></iframe><iframe src="https://invalid.example/ad"></iframe>'))
+ const r=await discover('<a href="/episodio/show-stagione-1-episodio-1/">1</a>',new URL('https://guardoseries.autos/serie/show/'),'S1 E1','auto')
+ assert.deepEqual(r.embeds,[url])
+ assert.deepEqual(r.streams,[])
+})

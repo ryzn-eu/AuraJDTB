@@ -2,7 +2,7 @@ import {web} from './catalog.mjs'
 import {source,readChannel,alternateSeries} from './sites.mjs'
 import {combine,plain} from './metadata.mjs'
 import {resolveAll} from './episodes.mjs'
-import {videoURL} from '../players.mjs'
+import {browserPlayer,videoURL} from '../players.mjs'
 
 const guard='https://guardoseries.autos/serie/'
 const euro='https://eurostream.buzz/'
@@ -62,7 +62,10 @@ export async function media(db,params,reply){
     AND json_extract(m.value,'$.playId')=? LIMIT 1`).bind(id).first()
   if(!row)return reply({},404)
   const film=JSON.parse(row.movie)
-  if(!film.page)return reply(await resolveAll(film.streams||[film.url]))
+  if(!film.page){
+    const links=film.streams||[film.url]
+    return reply({...await resolveAll(links),embeds:links.map(browserPlayer).filter(Boolean).slice(0,8)})
+  }
   const title=plain(film.title)
   const mode=info?'info':''
   const other=key=>safe(alternateSeries(title,key,mode))
@@ -76,6 +79,7 @@ export async function media(db,params,reply){
   const labels=result.episodes?.length?result.episodes:second.episodes
   return reply({
     episodes:labels,titles:{...second.titles,...result.titles},info:joined(result.info||{},second.info||{}),
+    embeds:[...new Set([...(result.embeds||[]),...(second.embeds||[])])].slice(0,8),
     streams:[...new Set([...(result.streams||[]),...(second.streams||[])])].filter(videoURL).slice(0,12),
     languages:result.languages||[],blocked:!!(result.blocked||second.blocked),missing:!!(result.missing||second.missing),
     unavailable:!!(result.issue||result.unavailable||second.unavailable)
