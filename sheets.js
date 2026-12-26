@@ -7,9 +7,9 @@ const inOrder=(a,b)=>episodeSeason(a)-episodeSeason(b)||episodeNo(a)-episodeNo(b
 function sourceURL(i){
  return service+'/media?id='+encodeURIComponent(additions.get(i).playId)
 }
-async function requestJSON(url,timeout=14000,signal){
+async function requestJSON(url,timeout=14000,signal,method='GET'){
  const timed=AbortSignal.timeout(timeout)
- const r=await fetch(url,{credentials:'omit',signal:signal&&AbortSignal.any?AbortSignal.any([signal,timed]):timed})
+ const r=await fetch(url,{method,credentials:'omit',signal:signal&&AbortSignal.any?AbortSignal.any([signal,timed]):timed})
  if(!r.ok)throw Error('Risposta non disponibile')
  return r.json()
 }
@@ -255,9 +255,10 @@ async function movieLinks(i,requested){
    key=requested||seasonEpisode(i)
  }
  const direct=key?(item.imported?.get(key)||[]):(item.originalLinks||files[i])
- const result=key&&item.pending?await requestJSON(sourceURL(i)+'&player=30&variant=auto&key='+encodeURIComponent(key),23000).catch(()=>({unavailable:true})):data
- const {videoURL,browserPlayer}=await import('./players.mjs?v=studio28')
- const embeds=[...new Set([...direct,...result.embeds||[]].map(browserPlayer).filter(Boolean))]
+ const request=key||(!data.streams?.length&&data.embeds?.length)
+ const result=item.pending&&request?await requestJSON(sourceURL(i)+'&player=32&variant=auto'+(key?'&key='+encodeURIComponent(key):''),30000,undefined,'POST').catch(()=>({unavailable:true})):data
+ const {videoURL,sameTabVideo}=await import('./players.mjs?v=studio32')
+ const alternate=sameTabVideo([...direct,...result.embeds||[]],key)
  const urls=[...new Set([...direct,...result.streams||[]].map(videoURL).filter(Boolean))]
- return {urls,key,result,embeds}
+ return {urls,key,result,alternate}
 }

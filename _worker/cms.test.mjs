@@ -292,3 +292,80 @@ test('prefer validated Uqload play forms and keep other providers in order',asyn
  const a='https://mload.cam/?v=ValidId12',b='https://vixsrc.to/tv/123/1/1/'
  assert.deepEqual(orderedEmbeds([a,b,uq,uq,uq.replace('.vc/e/','.vc.example/e/'),uq+'&next=x']),[uq,a,b])
 })
+test('skip only the unavailable embed and recheck it on the next request',async t=>{
+ const {resolveAll}=await import('./episodes.mjs')
+ const uq='https://uqload.vc/e/abcdefghijkl'
+ const other='https://vixsrc.to/tv/123/1/1/'
+ const notice='The system is <b>under maintenance</b>. Please try again later.'
+ let response=()=>new Response(notice)
+ t.mock.method(globalThis,'fetch',async (url,options)=>{
+   assert.equal(options.method||'GET','GET')
+   return url===uq?response():new Response('<script>const error="'+notice+'"</script>')
+ })
+ const check=()=>resolveAll([uq,other])
+ const r=await check()
+ assert.equal(r.maintenance,true)
+ assert.deepEqual(r.embeds,[other])
+ assert.equal(r.offline,undefined)
+ response=()=>new Response('',{status:503})
+ assert.deepEqual((await check()).embeds,[other])
+ response=()=>new Response('<button>Play</button>')
+ assert.deepEqual((await check()).embeds,[uq,other])
+})
+test('the original entry is suppressed when its canonical player has a maintenance page',async t=>{
+ const {resolveAll}=await import('./episodes.mjs')
+ const player='https://vixsrc.to/tv/123/1/1'
+ t.mock.method(globalThis,'fetch',async url=>url.endsWith('/')?Response.redirect(player,308):
+   new Response('The system is under maintenance. Please try again later.'))
+ const r=await resolveAll([player+'/'])
+ assert.equal(r.maintenance,true)
+ assert.deepEqual(r.embeds,[])
+})
+test('Play only returns an unmodified playlist of the matching provider file',async t=>{
+ const {playlist:read}=await import('./playback.mjs')
+ const id='abcdefghijkl',url='https://strm14.uqload.vc/hls2/01/12345/'+id+'_o/master.m3u8?x=sample'
+ const field='<script>jwplayer("vplayer").setup({sources:[{file:"'+url+'"}]})</script>'
+ assert.equal(read(field,id),url)
+ assert.equal(read(field,'bbbbbbbbbbbb'),'')
+ assert.equal(read(field.replace('hls2/01/12345/'+id+'_o','taunt/promo'),id),'')
+ assert.equal(read(field.replace('uqload.vc','uqload.vc.invalid'),id),'')
+ assert.equal(read(field.replace('master.m3u8','../master.m3u8'),id),'')
+ const packed="<script>function f(){return p}('0:[{1:\""+url+"\"}]',36,2,'sources|file'.split('|'))</script>"
+ assert.equal(read(packed,id),url)
+ const db=memory()
+ const saved=await manage(db,'save',{name:'Film',cards:[{page:'https://guardoseries.autos/serie/test/',title:'Test'}]})
+ await manage(db,'publish',{id:saved.id,publish:true})
+ const [movie]=(await manage(db,'review',{id:saved.id})).movies
+ const endpoint='https://example.org/media?id='+movie.playId+'&key=S1%20E1&variant=auto'
+ const get=(method,origin='https://www.auratv.it')=>app.fetch(new Request(endpoint,{method,headers:{Origin:origin}}),{DB:db},{})
+ const calls=[]
+ let post=field
+ t.mock.method(globalThis,'fetch',async(u,opts)=>{
+   if(u.includes('/serie/'))return new Response('<a href="/episodio/test-stagione-1-episodio-1/">1</a>')
+   if(u.includes('/episodio/'))return new Response('<iframe src="https://uqload.vc/e/'+id+'"></iframe>')
+   if(opts.method==='POST'){
+     calls.push([u,opts.body.get('file_code'),opts.body.get('op')])
+     return new Response(post)
+   }
+   return new Response('<form action="/dl" method="POST"><input name="op" value="embed"><input name="file_code"></form>')
+ })
+ assert.equal((await get('POST','https://invalid.example')).status,403)
+ assert.deepEqual((await (await get('GET')).json()).streams,[])
+ assert.equal(calls.length,0)
+ const r=await get('POST')
+ assert.equal(r.headers.get('Cache-Control'),'no-store')
+ assert.deepEqual((await r.json()).streams,[url])
+ assert.deepEqual(calls,[['https://uqload.vc/dl',id,'embed']])
+ post='The system is under maintenance. Please try again later.'
+ const m=await (await get('POST')).json()
+ assert.ok(m.maintenance)
+ assert.deepEqual(m.streams,[])
+})
+test('same-tab navigation accepts only a matching episode or explicit movie player',async()=>{
+ const {sameTabVideo}=await import('../players.mjs')
+ const link='https://vixsrc.to/tv/123/1/1/'
+ assert.equal(sameTabVideo([link],'S1 E1'),link)
+ for(const url of [link+'?redirect=x',link.replace('.to','.to.invalid'),link.replace('/1/1','/1/2'),'https://vixsrc.to/movie/123','https://vixsrc.to/','https://mload.cam/?v=ValidId12'])assert.equal(sameTabVideo([url],'S1 E1'),'')
+ assert.equal(sameTabVideo([link],''),'')
+ assert.equal(sameTabVideo(['https://vixsrc.to/movie/123'],''),'https://vixsrc.to/movie/123')
+})

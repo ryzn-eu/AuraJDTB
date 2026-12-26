@@ -336,7 +336,7 @@ button.tile{min-width:0}
 .playerbar button{padding:.54em}
 #status{margin:.75em 0}
 #detail #status button{display:inline-flex;margin-left:.85em}
-#detail:has(video[hidden]){width:min(90vw,39em);padding:1.6em}
+#detail:not(.movie):has(video[hidden]){width:min(90vw,39em);padding:1.6em}
 #radioArt img{width:55%;object-fit:contain;max-height:20vh}
 #story .status{margin:1em 0}
 #control .pad button{margin:0;padding:0}
@@ -397,7 +397,13 @@ button.tile{min-width:0}
 #account.updates:after{content:'';position:absolute;top:-.1em;right:-.1em;width:.6em;height:.6em;background:var(--pink);border:2px solid #13151d;border-radius:50%}
 #account{position:relative}
 #story .ep .still>img{object-position:center 25%}
-#detail:has(.externalPlayer){width:min(98vw,145vh);padding:.75rem}
-.externalPlayer{display:block;width:100%;aspect-ratio:16/9;max-height:68vh;border:0;background:#000}
-#detail.large .externalPlayer,#detail:fullscreen .externalPlayer{height:calc(100% - 9rem);max-height:none}
-#status select{color:white;background:#202033;border:1px solid #83839c;border-radius:.6em;padding:.6em;font:inherit}
+#detail.movie.large{inset:0;margin:0;width:100vw;height:100dvh;max-height:100dvh;overflow:hidden}
+#detail.movie.large #movieStage,#movieStage:fullscreen{position:relative;width:100%;height:100%;background:#000}
+#detail.movie.large video,#movieStage:fullscreen video{height:100%;width:100%;max-height:none;object-fit:contain;aspect-ratio:auto;border-radius:0}
+#detail.movie.large .playerbar{position:absolute;inset:0 0 auto;z-index:2;margin:0;padding:calc(.75rem + env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) 2rem max(1rem,env(safe-area-inset-left));background:linear-gradient(#000c,transparent);transition:opacity .2s;pointer-events:none}
+#detail.movie.large .playerbar button{pointer-events:auto;background:#18181fbf}
+#detail.movie.large .quiet .playerbar{opacity:0}
+#detail.movie.large .quiet .playerbar button{pointer-events:none}
+#detail.movie.large #status{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(90%,32rem);margin:0;text-align:center;padding:1.2rem;background:#11131bea;border-radius:1rem}
+#detail.movie.large #status button{width:auto;margin:1rem .35rem 0}
+#detail.movie.large #status:not(:has(button)){pointer-events:none}

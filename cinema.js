@@ -207,9 +207,9 @@ function hide(dialog){
  if(dialog.close)dialog.close()
  else {dialog.removeAttribute('open');dialog.open=false;dialog.dispatchEvent(new Event('close'))}
 }
-let playbackTicket=0,backupPlayers=[]
+let playbackTicket=0
 function playbackError(message){
- if(backupPlayers.length&&detail.open)return showEmbedded(backupPlayers)
+ revealControls()
  stopVideo()
  v.pause()
  v.removeAttribute('src')
@@ -226,6 +226,13 @@ function playbackError(message){
    openFilm(id,additions.get(id)?.episode)
  }
  $('#status').append(b)
+ if(alternateVideo){
+   const other=document.createElement('button')
+   other.textContent='Riproduci con VixSrc'
+   other.className='btn'
+   other.onclick=openAlternate
+   $('#status').append(other)
+ }
 }
 function restoreTime(i){
  const progress=historyTV[filmKey(i)]
@@ -235,46 +242,44 @@ function restoreTime(i){
  if(v.readyState)seek()
  else v.onloadedmetadata=seek
 }
-function showEmbedded(links){
- backupPlayers=[]
+const stage=$('#movieStage')
+let idleBar,alternateVideo=''
+function openAlternate(){
+ if(!detail.open||!alternateVideo)return
+ const url=alternateVideo
+ $('#status').textContent='Apertura del video su VixSrc…'
+ alternateVideo=''
  stopVideo()
  v.pause()
- v.removeAttribute('src')
- v.load()
- v.hidden=true
- $('#pip').hidden=true
- const status=$('#status')
- status.textContent=''
- const label=document.createElement('label')
- label.textContent='Lettore esterno '
- const select=document.createElement('select')
- links.forEach((url,i)=>select.add(new Option((i+1)+' · '+new URL(url).hostname,url)))
- label.append(select)
- const retry=document.createElement('button')
- retry.className='btn'
- retry.textContent='Ricarica'
- status.append(label,retry,document.createTextNode(links.length>1?' Premi Play nel video. Se non parte, prova un altro lettore.':' Premi Play nel video. Se non parte, premi Ricarica.'))
- function load(){
-   detail.querySelector('.externalPlayer')?.remove()
-   const frame=document.createElement('iframe')
-   frame.className='externalPlayer'
-   frame.title=$('#filmName').textContent+' · '+new URL(select.value).hostname
-   // Uqload's visible Play button submits its own /dl form inside the frame.
-   const form=select.value.startsWith('https://uqload.vc/e/')
-   frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation'+(form?' allow-forms':''))
-   frame.referrerPolicy='strict-origin-when-cross-origin'
-   frame.allow='autoplay; fullscreen; picture-in-picture; encrypted-media'
-   frame.src=select.value
-   status.before(frame)
- }
- retry.onclick=select.onchange=load
- load()
+ location.assign(url)
 }
+function revealControls(){
+ clearTimeout(idleBar)
+ stage.classList.remove('quiet')
+ if(detail.classList.contains('movie')&&!v.paused&&!v.ended){
+   idleBar=setTimeout(()=>{if(!v.paused)stage.classList.add('quiet')},2800)
+ }
+}
+for(const event of ['pointermove','pointerdown','keydown','focusin'])stage.addEventListener(event,revealControls)
+function enterCinema(){
+ detail.classList.add('movie','large')
+ detail.scrollTop=0
+ revealControls()
+ // A modal dialog itself cannot enter the Fullscreen API. Its child can.
+ if(!document.fullscreenElement&&stage.requestFullscreen&&navigator.userActivation?.isActive!==false){
+   stage.requestFullscreen().catch(()=>{}) // Full viewport remains available on mobile.
+ }
+}
+stage.addEventListener('fullscreenchange',()=>{
+ if(!document.fullscreenElement)detail.classList.remove('large')
+})
+window.addEventListener('pageshow',e=>{
+ if(e.persisted&&detail.open&&detail.classList.contains('movie'))hide(detail)
+})
 async function openFilm(i,key){
  const item=additions.get(i)
  if(!item)return
- detail.querySelector(".externalPlayer")?.remove()
- backupPlayers=[]
+ alternateVideo=''
  const ticket=++playbackTicket
  stopVideo()
  playing=i
@@ -292,19 +297,22 @@ async function openFilm(i,key){
  v.hidden=false
  show(detail)
  if(item.station)return startVideo(i)
+ enterCinema()
  try{
-   const {urls,key:actual,result,embeds}=await movieLinks(i,episode)
+   const {urls,key:actual,result,alternate}=await movieLinks(i,episode)
    if(ticket!==playbackTicket||!detail.open)return
    item.episode=actual||undefined
    $('#filmName').textContent=[title,actual].filter(Boolean).join(' · ')
-   if(!urls.length&&embeds.length)return showEmbedded(embeds)
+   alternateVideo=alternate
+   if(!urls.length&&alternateVideo)return openAlternate()
    if(!urls.length){
-      const reason=result.blocked&&result.missing?'Accesso negato da una fonte. Episodio assente su un’altra.':
+      const reason=result.maintenance?'La fonte è in manutenzione. Riprova più tardi.':
+       result.embeds?.length?'Questa fonte non fornisce un flusso video diretto.':
+       result.blocked&&result.missing?'Accesso negato da una fonte. Episodio assente su un’altra.':
        result.missing?'Episodio assente alla fonte.':result.blocked?'Una fonte ha negato l’accesso. Nessun altro video disponibile.':
        result.unavailable?'Le fonti non sono raggiungibili.':'Nessun flusso video disponibile per questo titolo.'
       return playbackError(reason)
    }
-   backupPlayers=embeds
    item.originalLinks??=files[i]
    files[i]=urls
    if(urls.length>1)return await firstVideo(i,urls)
@@ -315,7 +323,9 @@ async function openFilm(i,key){
 const played=new Set()
 function bindVideo(){
  const video=v
+ video.addEventListener('pause',()=>{if(video===v)revealControls()})
  video.addEventListener('playing',()=>{
+   if(video===v)revealControls()
    const id=additions.get(playing)?.playId
    if(video!==v||!id||played.has(id)||isTV(playing)||isRadio(playing)||!video.videoWidth)return
    played.add(id)
@@ -341,9 +351,12 @@ story.onclose=()=>{
  if(view!=='Cerca'||document.activeElement!==query)$('#spot [data-film="'+target+'"], #catalog [data-film="'+target+'"]')?.focus({preventScroll:true})
 }
 detail.onclose=()=>{
- backupPlayers=[]
+ clearTimeout(idleBar)
+ stage.classList.remove('quiet')
+ detail.classList.remove('movie')
+ if(document.fullscreenElement===stage)document.exitFullscreen().catch(()=>{})
+ alternateVideo=''
  playbackTicket++
- detail.querySelector(".externalPlayer")?.remove()
  const id=playing
  playing=-1
  stopVideo()
@@ -371,6 +384,10 @@ async function expand(box){
  if(!box)return
  try{
   if(document.fullscreenElement)await document.exitFullscreen()
+  else if(box===detail&&box.classList.contains('movie')){
+    if(box.classList.contains('large'))box.classList.remove('large')
+    else enterCinema()
+  }
   else if(box===detail&&v.webkitEnterFullscreen&&!box.requestFullscreen)v.webkitEnterFullscreen()
   else if(!box.classList.contains('large')&&box.requestFullscreen)await box.requestFullscreen()
   else box.classList.toggle('large')

@@ -1,5 +1,6 @@
 import {staffPreview,readChannel,source} from './sites.mjs'
 import {cover,media,webCards,renewWeb,refreshDetails} from './library.mjs'
+import {playback} from './playback.mjs'
 import {plain} from './metadata.mjs'
 import {embedURL,videoURL} from '../players.mjs'
 import {lookup} from './posters.mjs'
@@ -169,6 +170,12 @@ export default {
       if(route==='/stations'&&req.method==='GET')return await stations(req,ctx,cors)
       if(route==='/play'&&req.method==='POST')return await recordPlay(req,env.DB)
       if(route==='/cover'&&req.method==='GET')return await cover(new URL(req.url).searchParams.get('id'),env.DB,cors)
+      if(route==='/media'&&req.method==='POST'){
+        if(req.headers.get('Origin')!==origin)return reply({error:'Origine non valida.'},403)
+        const params=new URL(req.url).searchParams
+        if(params.has('info'))return reply({},400)
+        return await media(env.DB,params,async(data,status)=>reply(status?data:await playback(data,origin),status))
+      }
       if(route==='/media'&&req.method==='GET')return await media(env.DB,new URL(req.url).searchParams,reply)
       if(route==='/films'&&req.method==='GET')return await catalog(env.DB,ctx)
       if(!route.startsWith('/admin/'))return reply({error:'Percorso non valido.'},404)

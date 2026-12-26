@@ -248,7 +248,7 @@ async function firstVideo(i,urls){
        getHls().then(Hls=>{
          if(done)return
          if(!Hls?.isSupported())return cancel()
-         hls=new Hls({maxBufferLength:8})
+         hls=new Hls({maxBufferLength:8,maxMaxBufferLength:30,backBufferLength:30})
          hls.on(Hls.Events.ERROR,(_,error)=>{if(!done&&error.fatal)cancel()})
          hls.attachMedia(video)
          hls.loadSource(url)

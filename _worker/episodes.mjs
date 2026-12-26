@@ -91,15 +91,28 @@ async function resolve(raw,signal,budget,depth=0){
   }
   if(!frameHosts.has(host)&&(!player||/youtube|vimeo/.test(host)))return {}
   const response=await fetch(url,{...headers,signal})
+  if(response.status===503){
+    await response.body?.cancel()
+    return {unavailable:true,offline:browserPlayer(raw)}
+  }
   if(!response.ok){
     await response.body?.cancel()
     if([301,302,303,307,308].includes(response.status)&&depth<2){
       const next=absolute(response.headers.get('Location')||'',url)
-      if(next&&next!==url)return resolve(next,signal,budget,depth+1)
+      if(next&&next!==url){
+        const result=await resolve(next,signal,budget,depth+1)
+        if(result.offline===browserPlayer(next)&&result.offline)return {...result,offline:browserPlayer(raw)||result.offline}
+        return result
+      }
     }
     return {blocked:[401,403,451].includes(response.status)}
   }
   const html=await bodyText(response,1500000)
+  // Some providers serve a maintenance notice with HTTP 200. Check visible
+  // text only. Player scripts often include strings for inactive error states.
+  const body=/maintenance/i.test(html)?html.replace(/<(script|style|head)\b[^>]*>[\s\S]*?<\/\1>/gi,''):''
+  if(body&&/\bthe system is under maintenance\b/i.test(plain(body,500)))
+    return {maintenance:true,unavailable:true,offline:browserPlayer(raw)}
   if(/<form\b[\s\S]{0,8000}?<input\b/i.test(html)&&(/captcha|challenge-form/i.test(html)||host==='safego.cc'))return {blocked:true}
   const streams=direct(html,url)
   const nested=frames(html,url)
@@ -117,7 +130,9 @@ async function resolve(raw,signal,budget,depth=0){
   return resolveBatch(candidates,signal,budget,depth+1)
 }
 export async function resolveAll(links){
-  return resolveBatch(links,AbortSignal.timeout(6000),new Set(),0)
+  const {offline,...result}=await resolveBatch(links,AbortSignal.timeout(6000),new Set(),0)
+  const embeds=unique(links.map(browserPlayer).filter(url=>url&&!offline.includes(url))).slice(0,8)
+  return {...result,embeds}
 }
 async function resolveBatch(links,signal,budget,depth){
   // Direct media need no network lookup. Bound fan-out across the entire tree.
@@ -126,6 +141,8 @@ async function resolveBatch(links,signal,budget,depth){
   const resolved=results.map(r=>r.value||{})
   return {
     streams:unique(resolved.flatMap(r=>r.streams||[])).slice(0,12),
+    offline:resolved.flatMap(r=>r.offline||[]),
+    maintenance:resolved.some(r=>r.maintenance),
     blocked:resolved.some(r=>r.blocked),missing:resolved.some(r=>r.missing),
     unavailable:results.some(r=>r.status==='rejected'||r.value?.unavailable)
   }
@@ -153,6 +170,5 @@ export async function discover(html,u,index,variant=0,mode=''){
   const links=media||frames(html,page)
   const streams=media?[]:direct(html,page)
   const result=await resolveAll(links)
-  const embeds=unique(links.map(browserPlayer).filter(Boolean)).slice(0,8)
-  return {...result,embeds,info,streams:unique([...streams,...result.streams]).slice(0,12),episode:row?.[0],languages}
+  return {...result,info,streams:unique([...streams,...result.streams]).slice(0,12),episode:row?.[0],languages}
 }

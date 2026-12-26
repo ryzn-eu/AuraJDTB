@@ -69,7 +69,8 @@ export async function media(db,params,reply){
   const film=JSON.parse(row.movie)
   if(!film.page){
     const links=film.streams||[film.url]
-    return reply({...await resolveAll(links),embeds:orderedEmbeds(links)})
+    const result=await resolveAll(links)
+    return reply({...result,embeds:orderedEmbeds(result.embeds)})
   }
   const title=plain(film.title)
   const mode=info?'info':''
@@ -87,6 +88,7 @@ export async function media(db,params,reply){
     embeds:orderedEmbeds([...(result.embeds||[]),...(second.embeds||[])]),
     streams:[...new Set([...(result.streams||[]),...(second.streams||[])])].filter(videoURL).slice(0,12),
     languages:result.languages||[],blocked:!!(result.blocked||second.blocked),missing:!!(result.missing||second.missing),
+    maintenance:!!(result.maintenance||second.maintenance),
     unavailable:!!(result.issue||result.unavailable||second.unavailable)
   })
 }
