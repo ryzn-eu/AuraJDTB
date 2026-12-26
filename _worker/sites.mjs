@@ -70,10 +70,40 @@ export function inspect(html,u){
 // Match the exact public series title before resolving the same season and episode.
 // An ordinal position is not portable across channel catalogues.
 const slug=text=>text.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
-export async function alternateSeries(title,episode,mode=''){
-  const key=slug(title)
+export async function alternateSeries(title,episode,mode='',year=''){
+  const term=title.replace(/\s*\(((?:19|20)\d\d)\)$/,(whole,y)=>String(year)===y?'':whole)
+  const key=slug(term)
   if(!key||key.length>120||episode!==null&&!/^S\d+ E\d+$/.test(episode))return {}
-  return readChannel('https://guardoseries.autos/serie/'+key+'/',episode,0,key,mode)
+  const primary=guard+'/serie/'+key+'/'
+  const read=page=>readChannel(page,episode,0,key,mode,year)
+  // The channel removes apostrophes from its permalinks and sometimes
+  // publishes later seasons on a second card with the very same heading.
+  const searchTerm=term.replace(/[’‘']/g,'')
+  let first
+  if(term===searchTerm){
+    first=await read(primary)
+    if(first.episode||first.episodes?.length||first.info||first.blocked||first.issue&&!first.issue.includes('404'))return first
+  }
+  const query=new URL(guard+'/')
+  query.searchParams.set('s',searchTerm)
+  const response=await fetch(query.href,{redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',
+    signal:AbortSignal.timeout(3500),cf:{cacheTtlByStatus:{'200-299':3600}}}).catch(()=>null)
+  let hits=[]
+  if(response?.ok)hits=inspect(await bodyText(response,1500000),new URL(guard+'/')).titles||[]
+  else await response?.body?.cancel()
+  const matches=hits.filter(m=>m.page.startsWith(guard+'/serie/')&&slug(m.title)===key)
+  if(matches.length>1){
+    const base=guard+'/serie/'+slug(searchTerm)
+    if(!matches.every(m=>m.page.startsWith(base)&&/^(?:-part\d+)?\/$/.test(m.page.slice(base.length))))return {matchStatus:'ambiguous'}
+    matches.sort((a,b)=>a.page.length-b.page.length)
+  }
+  for(const {page} of matches.slice(0,3)){
+    if(first&&page===primary)continue
+    const result=await read(page)
+    if(result.episode||result.episodes?.length||result.info||result.blocked)return result
+    first??=result
+  }
+  return first||read(primary)
 }
 // Eurostream URLs may omit whole words. Use the channel's own search result
 // plus an exact heading match, not a slug constructed from the title.

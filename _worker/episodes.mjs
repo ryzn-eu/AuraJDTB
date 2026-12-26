@@ -8,10 +8,22 @@ function absolute(raw,base){
   try{return new URL(raw.replace(/&(?:amp|#0*38);/gi,'&'),base).href}catch{return ''}
 }
 function frames(html,base){
-  return unique(Array.from(html.matchAll(/<iframe\b[^>]{1,4096}>/gi),m=>{
-    const src=m[0].match(/\sdata-src\s*=\s*["']([^"']+)/i)||m[0].match(/\ssrc\s*=\s*["']([^"']+)/i)
-    return src?absolute(src[1],base):''
-  }).filter(Boolean))
+  const links=[]
+  const markup=html.replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi,'')
+  for(const [tag] of markup.matchAll(/<(?:iframe|a|div|button|li)\b[^>]{1,4096}>/gi)){
+    if(/trailer|preview|teaser|preroll/i.test(tag))continue
+    const frame=/^<iframe\b/i.test(tag)
+    if(frame){
+      const src=attr(tag,'data-src')||attr(tag,'src')
+      if(src)links.push(absolute(src,base))
+      continue
+    }
+    for(const [,value] of tag.matchAll(/\sdata-(?:player|embed|video|src|url)\s*=\s*["']([^"']+)/gi)){
+      const link=browserPlayer(absolute(value,base))
+      if(link)links.push(link)
+    }
+  }
+  return unique(links)
 }
 export function episodes(html,u){
   const list=new Map()
@@ -44,25 +56,34 @@ export function direct(html,url){
   const links=[]
   const add=raw=>{
     if(typeof raw!=='string')return
+    if(!/\.(?:mp4|mkv|webm|m3u8|ogv|mov|m4v)(?:[?#]|$)/i.test(raw))return
     const value=web(absolute(raw,url))
-    if(value&&videoURL(value)&&!/trailer|teaser|preview|preroll|\/ads?\//i.test(value))links.push(value)
+    if(value&&videoURL(value)&&!/trailer|teaser|preview|preroll|\/(?:ads?|taunt|promo)\//i.test(value))links.push(value)
   }
   const visit=(data,depth=0)=>{
     if(!data||depth>5||links.length>24)return
     if(typeof data==='string')return add(data)
     if(Array.isArray(data))return data.slice(0,24).forEach(item=>visit(item,depth+1))
     if(/trailer|teaser|preview|advert/i.test(data.name||data.title||''))return
-    for(const key of ['file','src','source','sources','contentUrl','video','@graph','playlist','hls','streams'])if(Object.hasOwn(data,key))visit(data[key],depth+1)
+    if(typeof data.url==='string'&&/^(?:VideoObject|video\/|application\/(?:x-mpegurl|vnd\.apple\.mpegurl))/i.test(data['@type']||data.type||''))add(data.url)
+    for(const key of ['file','src','source','sources','contentUrl','video','@graph','playlist','hls','streams','renditions'])if(Object.hasOwn(data,key))visit(data[key],depth+1)
   }
-  for(const [,json] of html.matchAll(/<script\b[^>]*type=["']application\/(?:ld\+)?json["'][^>]*>([\s\S]*?)<\/script>/gi)){
+  if(/^\s*[\[{]/.test(html)){
+    try{visit(JSON.parse(html))}catch{}
+  }
+  for(const [,json] of html.matchAll(/<script\b[^>]*\stype\s*=\s*["']application\/(?:ld\+)?json(?:;[^"']*)?["'][^>]*>([\s\S]*?)<\/script>/gi)){
     try{visit(JSON.parse(json))}catch{}
   }
   const markup=html.replace(/<(script|noscript|style)\b[^>]*>[\s\S]*?<\/\1>/gi,'').replace(/<audio\b[^>]*>[\s\S]*?<\/audio>/gi,'')
-  for(const [tag] of markup.matchAll(/<(?:meta|video|source|a)\b[^>]{1,4096}>/gi)){
+  for(const [tag] of markup.matchAll(/<(?:meta|video|source|a|link|div|button|li)\b[^>]{1,4096}>/gi)){
+    if(!/\.(?:mp4|mkv|webm|m3u8|ogv|mov|m4v)\b/i.test(tag))continue
     if(/trailer|preview|teaser|preroll|type=["'](?:image|audio)/i.test(tag))continue
-    if(/^<meta/i.test(tag)){
-      if(/^og:video(?::url|:secure_url)?$/i.test(attr(tag,'property')))add(attr(tag,'content'))
-    }else add(attr(tag,'data-src')||attr(tag,'src')||attr(tag,'href'))
+    if(/^<(?:meta|link)\b/i.test(tag)){
+      if(/^og:video(?::url|:secure_url)?$/i.test(attr(tag,'property'))||/^contentUrl$/i.test(attr(tag,'itemprop')))add(attr(tag,'content')||attr(tag,'href'))
+    }else{
+      if(/^<(?:video|source|a)\b/i.test(tag))add(attr(tag,'src')||attr(tag,'href'))
+      if(/\sdata-(?:video|file|src|url)\s*=/i.test(tag))for(const key of ['data-video','data-file','data-src','data-url'])add(attr(tag,key))
+    }
   }
   return unique(links).slice(0,12)
 }
@@ -122,25 +143,29 @@ async function resolve(raw,signal,budget,depth=0){
       if(embedURL(target)||videoURL(target))nested.push(target)
     }
   }
-  if(streams.length||depth>=3)return {streams}
+  if(depth>=3)return {streams}
   const candidates=unique(nested).filter(x=>{
     const checked=web(x)
     return checked&&(browserPlayer(x)||videoURL(checked)||frameHosts.has(new URL(checked).hostname))
   })
-  return resolveBatch(candidates,signal,budget,depth+1)
+  if(!candidates.length)return {streams}
+  const other=await resolveBatch(candidates,signal,budget,depth+1)
+  return {...other,streams:unique([...streams,...other.streams]).slice(0,12)}
 }
 export async function resolveAll(links){
   const {offline,...result}=await resolveBatch(links,AbortSignal.timeout(6000),new Set(),0)
-  const embeds=unique(links.map(browserPlayer).filter(url=>url&&!offline.includes(url))).slice(0,8)
+  const embeds=unique([...links.map(browserPlayer),...result.embeds].filter(url=>url&&!offline.includes(url))).slice(0,12)
   return {...result,embeds}
 }
 async function resolveBatch(links,signal,budget,depth){
   // Direct media need no network lookup. Bound fan-out across the entire tree.
   const inputs=unique(links).filter(webLink=>web(webLink)).sort((a,b)=>Number(!!videoURL(b))-Number(!!videoURL(a)))
-  const results=await Promise.allSettled(inputs.slice(0,depth?6:10).map(raw=>resolve(raw,signal,budget,depth)))
+  const batch=inputs.slice(0,depth?6:16)
+  const results=await Promise.allSettled(batch.map(raw=>resolve(raw,signal,budget,depth)))
   const resolved=results.map(r=>r.value||{})
   return {
     streams:unique(resolved.flatMap(r=>r.streams||[])).slice(0,12),
+    embeds:unique([...batch.map(browserPlayer).filter(Boolean),...resolved.flatMap(r=>r.embeds||[])]).slice(0,12),
     offline:resolved.flatMap(r=>r.offline||[]),
     maintenance:resolved.some(r=>r.maintenance),
     blocked:resolved.some(r=>r.blocked),missing:resolved.some(r=>r.missing),

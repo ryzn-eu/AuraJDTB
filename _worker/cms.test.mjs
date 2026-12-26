@@ -286,11 +286,11 @@ test('expose only validated browser players for the selected episode',async t=>{
  assert.deepEqual(r.embeds,[url])
  assert.deepEqual(r.streams,[])
 })
-test('prefer validated Uqload play forms and keep other providers in order',async()=>{
+test('preserve the validated provider order without prioritising Uqload',async()=>{
  const {orderedEmbeds}=await import('./library.mjs')
  const uq='https://uqload.vc/e/abcdefghijkl?strm14.uqload.vc/i/01/06097/abcdefghijkl'
  const a='https://mload.cam/?v=ValidId12',b='https://vixsrc.to/tv/123/1/1/'
- assert.deepEqual(orderedEmbeds([a,b,uq,uq,uq.replace('.vc/e/','.vc.example/e/'),uq+'&next=x']),[uq,a,b])
+ assert.deepEqual(orderedEmbeds([a,b,uq,uq,uq.replace('.vc/e/','.vc.example/e/'),uq+'&next=x']),[a,b,uq])
 })
 test('skip only the unavailable embed and recheck it on the next request',async t=>{
  const {resolveAll}=await import('./episodes.mjs')
@@ -508,4 +508,40 @@ test('Direct Link is opt-in, bound to a published file on Play and filters unsaf
  assert.equal((await (await request()).json()).playbackStatus,'preview')
  result={versions:[{url:mp4+'?ref='+secret}]}
  assert.deepEqual((await (await request()).json()).streams,[])
+})
+test('Public alternatives remain available alongside a failed host and a nested source',async t=>{
+ const {discover,direct}=await import('./episodes.mjs')
+ const {playback}=await import('./playback.mjs')
+ const root='https://media.example.org/'
+ const uq='https://uqload.vc/e/abcdefghijkl'
+ const calls=[]
+ t.mock.method(globalThis,'fetch',async url=>{
+   calls.push(url)
+   if(url==='https://mload.cam/?v=ValidId12')return new Response('<div data-file="'+root+'a.mp4"></div><button data-embed="https://vixsrc.to/movie/42/"></button>')
+   if(url==='https://vixsrc.to/movie/42/')return Response.json({sources:[{url:root+'b.m3u8',type:'application/vnd.apple.mpegurl'}]})
+   return new Response('',{status:403})
+ })
+ const data=await discover('<button data-player="https://mload.cam/?v=ValidId12"></button><iframe src="'+uq+'"></iframe><script>"<iframe src=\'https://vixsrc.to/movie/99/\'>"</script>',new URL('https://guardoseries.autos/titolo/'),null)
+ assert.equal(data.blocked,true)
+ assert.deepEqual(data.streams,[root+'a.mp4',root+'b.m3u8'])
+ const r=await playback(data,'https://www.auratv.it','unused')
+ assert.deepEqual(r.streams,data.streams)
+ assert.deepEqual(calls,['https://mload.cam/?v=ValidId12',uq,'https://vixsrc.to/movie/42/'])
+ assert.deepEqual(direct('<link itemprop="contentUrl" href="/film.mp4"><div data-video="/ads/skip.mp4"></div><div data-file="/locked.mp4?token=hidden"></div>',root),[root+'film.mp4'])
+})
+test('Search both parts of a split series and never take an episode from another year',async t=>{
+ const {alternateSeries}=await import('./sites.mjs')
+ const base='https://guardoseries.autos/'
+ const calls=[]
+ t.mock.method(globalThis,'fetch',async url=>{
+   calls.push(url)
+   if(url===base+'?s=Greys+Anatomy')return new Response('<a href="/serie/greys-anatomy-part2/" title="Grey’s Anatomy"></a><a href="/serie/greys-anatomy/" title="Grey’s Anatomy"></a>')
+   if(url.startsWith(base+'serie/'))return new Response('<title>Grey’s Anatomy | Catalogo</title><div class="mvic-info"><p><strong>Anno:</strong>2005</p></div><a href="/episodio/greys-anatomy-stagione-'+(url.includes('part2')?21:1)+'-episodio-1/"></a>')
+   if(url.includes('stagione-21-episodio-1'))return new Response('<video src="https://media.example.org/s21e1.mp4"></video>')
+   throw Error('different episode')
+ })
+ const get=y=>alternateSeries('Grey’s Anatomy','S21 E1','',y)
+ assert.deepEqual((await get('2005')).streams,['https://media.example.org/s21e1.mp4'])
+ assert.equal((await get('2026')).streams,undefined)
+ assert.equal(calls.filter(s=>s.includes('/episodio/')).length,1)
 })

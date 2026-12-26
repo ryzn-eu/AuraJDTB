@@ -72,6 +72,8 @@ async function directLink(id,key){
 
 // Only a Play gesture can request playback of a published catalog item.
 export async function playback(data,origin,apiKey){
+  // A publicly declared stream can be tried immediately, with no form or paid API request.
+  if(data.streams?.length)return {...data,playbackStatus:'candidate'}
   if(!data.embeds?.length)return data
   const key=typeof apiKey==='string'?apiKey.trim():''
   const links=new Map()
@@ -81,7 +83,7 @@ export async function playback(data,origin,apiKey){
     if(id&&(id[1]||key))links.set(id[1]||id[2],player)
     if(links.size===3)break
   }
-  if(!links.size)return data.streams?.length?data:{...data,playbackStatus:'no-provider'}
+  if(!links.size)return {...data,playbackStatus:'no-provider'}
   const results=await Promise.all([...links].map(([id,link])=>key?directLink(id,key):playForm(link,origin)))
   const streams=[...new Set([...(data.streams||[]),...results.flatMap(r=>r.streams||[])])].slice(0,12)
   // Only the browser can confirm video frames and the final duration.
