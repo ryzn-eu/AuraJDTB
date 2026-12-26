@@ -63,3 +63,9 @@ input,textarea,select{background:#0b121e;border-color:#344258}
 .diagnostics .actions,.diagnostics select{margin-bottom:.75rem}
 .diagnostics ol{padding-left:1.3rem;max-height:18rem;overflow:auto}
 .diagnostics li{font-size:.875rem;line-height:1.5;margin:.4rem 0}
+#aura-users{border:1px solid #8277b96b;border-radius:20px;margin:12px 0 28px;padding:20px}
+#aura-users summary{cursor:pointer;font-size:20px;font-weight:700}
+#rankRows{display:grid;max-height:360px;overflow:auto;gap:6px;margin:16px 0}
+#rankRows button{text-align:left;overflow-wrap:anywhere;white-space:normal;height:auto}
+#composeAura textarea{display:block;width:100%;margin:12px 0}
+#composeAura button{margin-bottom:18px}

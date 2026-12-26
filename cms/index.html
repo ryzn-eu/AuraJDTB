@@ -8,7 +8,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Aura TV · Gestione liste</title>
 <link rel="icon" href="../assets/aura.svg" type="image/svg+xml">
-<link rel="stylesheet" href="cms.css?v=staff39">
+<link rel="stylesheet" href="cms.css?v=staff40">
 </head>
 <body>
 <header><a href="/"><img src="../assets/aura.svg" alt="" width="42" height="42">Aura TV</a><span>Studio</span><button id="logout" hidden>Esci</button></header>
@@ -24,6 +24,7 @@
  <noscript>Per accedere al CMS devi attivare JavaScript.</noscript>
 </section>
 <div id="workspace" hidden>
+<details id="aura-users"><summary>App utenti · Aura</summary><p>I 50 partecipanti più attivi negli ultimi 30 giorni. Tempi di ascolto registrati da Android. Controlla i dati prima di assegnare premi.</p><button id="ranking" type="button">Aggiorna classifica</button><div id="rankRows"></div><section id="composeAura" hidden><h2 id="recipient"></h2><label>Indicazioni di Horizon per Aura<textarea id="briefAura" rows="3" maxlength="900" placeholder="Spiega come partecipare alla prossima iniziativa…"></textarea></label><button id="draftAura" type="button">Prepara con Aura</button><label>Anteprima modificabile<textarea id="textAura" rows="5" maxlength="900"></textarea></label><button id="sendAura" type="button" class="primary">Conferma e invia a questa persona</button><p id="auraStatus" role="status"></p></section></details>
  <small>Aura TV / CMS</small><h1>Gestione liste</h1>
  <nav id="sections" aria-label="Raccolte">
  <button data-kind="film" aria-pressed="true">Cinema<small>Film · Veezie.st</small></button>
@@ -80,5 +81,5 @@
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script defer src="../firebase-config.js"></script>
-<script defer src="cms.js?v=studio43"></script>
+<script defer src="cms.js?v=studio44"></script>
 </body></html>

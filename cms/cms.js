@@ -324,6 +324,7 @@ async function start(){
  submit.disabled=false
  get('logout').onclick=()=>auth.signOut().catch(error)
  auth.onAuthStateChanged(async user=>{
+   clearAura();get("aura-users").open=false
    account=user;allSources=[];section='film';for(const key of Object.keys(drafts))delete drafts[key];get('import').reset();updateKind();get('sources').replaceChildren()
    get('workspace').hidden=true;get('login').hidden=false;get('logout').hidden=!user
    if(!user)return
@@ -338,3 +339,59 @@ async function start(){
  })
 }
 start().catch(error)
+
+let recipient=null,noticeId=null
+function clearAura(){
+ recipient=null;noticeId=null
+ get('rankRows').replaceChildren()
+ get('composeAura').hidden=true
+ for(const id of ['briefAura','textAura'])get(id).value=''
+ get('recipient').textContent=get('auraStatus').textContent=''
+}
+async function staff(path,data={}){
+ const user=account
+ if(!user)throw Error('Accedi di nuovo.')
+ const token=await user.getIdToken()
+ const res=await fetch('https://aura-assistente.se-02-ba-bro.workers.dev/staff/'+path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data),credentials:'omit',redirect:'error'})
+ const json=await res.json()
+ if(account!==user)throw Error('Sessione terminata.')
+ if(!res.ok)throw Error(json.error||'Servizio non disponibile')
+ return json
+}
+get('ranking').onclick=()=>busy(get('ranking'),async()=>{
+ clearAura()
+ const {users}=await staff('top')
+ if(!users.length)get('rankRows').textContent='Nessun ascolto condiviso nel periodo.'
+ users.forEach(({alias,seconds,uid},i)=>{
+  const b=document.createElement('button')
+  b.type='button'
+  const name=alias+' · '+uid.slice(-7)
+  b.textContent=(i+1)+'. '+name+' · '+Math.floor(seconds/3600)+' h '+Math.floor(seconds%3600/60)+' min '+seconds%60+' s'
+  b.onclick=()=>{
+   recipient=uid;noticeId=crypto.randomUUID()
+   get('recipient').textContent='Messaggio per '+name
+   get('composeAura').hidden=false
+   get('briefAura').value=get('textAura').value=get('auraStatus').textContent=''
+   get('briefAura').focus()
+  }
+  get('rankRows').append(b)
+ })
+})
+get('briefAura').oninput=()=>{noticeId=crypto.randomUUID();get('textAura').value=''}
+get('draftAura').onclick=()=>busy(get('draftAura'),async()=>{
+ const id=noticeId,text=get('briefAura').value.trim()
+ if(!text)return notify('Scrivi le istruzioni per Aura.')
+ const reply=await staff('draft',{uid:recipient,text})
+ if(id===noticeId)get('textAura').value=reply.text
+})
+get('sendAura').onclick=()=>busy(get('sendAura'),async()=>{
+ const id=noticeId,text=get('textAura').value.trim()
+ if(!id||!text||text.length>900)return notify('Controlla il messaggio prima di inviarlo.')
+ if(!confirm(get('recipient').textContent+'\n\n'+text+'\n\nInviare ora?'))return
+ await staff('send',{uid:recipient,text,id,confirm:true})
+ if(id===noticeId){
+  noticeId=null;get('textAura').value=get('briefAura').value=''
+  get('auraStatus').textContent='Messaggio registrato. Aura lo mostrerà alla prossima sincronizzazione.'
+ }
+})
+get('aura-users').ontoggle=()=>{if(get('aura-users').open&&account)get('ranking').click()}
