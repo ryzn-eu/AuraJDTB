@@ -78,7 +78,7 @@ function includeFilms(data){
   seen.add(key)
   const i=films.length,tv=row.kind==='tv',radio=row.kind==='radio'
   const title=displayTitle(row.title)
-  const info=!row.archivePost&&!tv&&!radio&&Object.hasOwn(posterIndex,title)?posterIndex[title]:{}
+  const info=!row.providerAdded&&!row.archivePost&&!tv&&!radio&&Object.hasOwn(posterIndex,title)?posterIndex[title]:{}
   const genreNames={'Televisione film':'Film TV',Romance:'Romantico','Sci-Fi & Fantasy':'Fantascienza e fantasy','Action & Adventure':'Azione e avventura','War & Politics':'Guerra e politica',Comedy:'Commedia',Animation:'Animazione',Family:'Famiglia'}
   const genres=[...new Set([...(row.genres||[]).map(g=>Object.hasOwn(genreNames,g)?genreNames[g]:g),...(row.genre&&!['Videoteca','Film'].includes(row.genre)?[row.genre]:[]),...info.genres||[]])]
   const seriesID=Number(info.link?.split('/')[4])||0
@@ -138,6 +138,137 @@ async function nationalList(){
  }
  return national
 }
+// The catalogue keeps Aura IDs. The public player is a top-level destination only.
+let providerRows=[]
+function providerLink(m){
+ const src=m?.providerSource
+ if(src?.provider!=='rakuten_tv'||src.type!=='external'||!Number.isFinite(src.expires)||src.expires<=Date.now()||
+    typeof src.id!=='string'||!/^[a-z0-9][a-z0-9_-]{0,179}$/.test(src.id))return ''
+ return 'https://www.rakuten.tv/it/player/movies/stream/'+src.id
+}
+// Keep a single back-stack entry, even when the browser discards Aura's page.
+// Never retain media URLs, access tokens, player sessions or account records.
+function returnKey(){return profileKey+'providerReturn'}
+function returnState(){
+ try{
+   const previous=JSON.parse(sessionStorage.getItem(returnKey())||'null')
+   const age=Date.now()-previous?.saved
+   if(age>=0&&age<21600000&&previous.id===initialFilm)return previous
+ }catch{}
+}
+// Some app shells discard the browsing context or omit the fragment on return.
+// Reopen the last sheet once, only for this account and an unqualified home URL.
+function pendingFilm(){
+ if(location.hash)return location.hash.match(/^#film\/([a-z0-9-]{1,60})$/)?.[1]
+ if(location.pathname!=='/'||location.search)return
+ try{
+   const key=returnKey()+':resume'
+   const last=JSON.parse(localStorage.getItem(key)||'null')
+   if(!last)return
+   localStorage.removeItem(key)
+   const age=Date.now()-last.saved
+   if(age>=0&&age<21600000&&/^[a-z0-9-]{1,60}$/.test(last.id))return last.id
+ }catch{}
+}
+function restoreArchive(index){
+ // Only after a fresh authenticated /films response confirms version and size.
+ if(!index?.version||!returnState())return
+ try{
+   const saved=JSON.parse(sessionStorage.getItem(returnKey()+':cards')||'null')
+   if(saved?.version!==index.version||!Array.isArray(saved.cards)||saved.cards.length!==index.count)return
+   if(!saved.cards.every((c,n)=>Array.isArray(c)&&Number.isSafeInteger(c[0])&&c[0]>0&&
+     (!n||c[0]<saved.cards[n-1][0])&&typeof c[1]==='string'&&typeof c[2]==='string'&&
+     typeof c[3]==='string'&&Array.isArray(c[4])&&c[4].every(g=>typeof g==='string')))return
+   archiveRows=saved.cards
+   archiveDone=true
+ }catch{}
+}
+function openProvider(m){
+ const url=providerLink(m)
+ if(!url||m.comingSoon)return notice('Disponibilità da verificare.')
+ const id=m.playId
+ if(!/^[a-z0-9-]{1,60}$/.test(id))return
+ const previous={id,view,query:query.value.slice(0,160),category,maxItems,scrollY:window.scrollY,
+   tab:sheetState?.tab,top:story.scrollTop,collection:view==='Raccolta'?collectionKeys.name:'',saved:Date.now()}
+ try{
+   sessionStorage.setItem(returnKey(),JSON.stringify(previous))
+   if(archiveDone&&archiveVersion)sessionStorage.setItem(returnKey()+':cards',JSON.stringify({version:archiveVersion,cards:archiveRows}))
+ }catch{/* Storage may be disabled or full. The film ID remains in history. */}
+ try{localStorage.setItem(returnKey()+':resume',JSON.stringify({id,saved:previous.saved}))}catch{}
+ try{history.replaceState(history.state,'','#film/'+id)}catch{}
+ try{
+   // In a preview frame a _self navigation would put the player inside an
+   // iframe, which the provider forbids. Never request a new tab or window.
+   if(window===window.top)location.assign(url)
+   else window.top.location.href=url
+ }catch{
+   notice('Apri Aura nel browser per avviare il film nella stessa scheda.')
+ }
+}
+function restoreFilm(){
+ if(!initialFilm)return
+ const i=values.find(i=>additions.get(i).playId===initialFilm)
+ if(i==null)return
+ const previous=returnState()
+ const group=previous?.collection&&collections.find(c=>c.name===previous.collection)
+ if(previous&&(group||['Home','Cerca','Film','Cinema','La mia lista'].includes(previous.view))){
+   if(group)collectionKeys=group
+   view=group?'Raccolta':previous.view
+   query.value=String(previous.query||'').slice(0,160)
+   category=previous.category||''
+   maxItems=Math.min(2400,Math.max(24,Number(previous.maxItems)||24))
+   render()
+   window.scrollTo(0,Number(previous.scrollY)||0)
+ }
+ try{history.replaceState(history.state,'','#film/'+initialFilm)}catch{}
+ initialFilm=''
+ showStory(i)
+ if(previous){
+   if(['Dettagli','Cast'].includes(previous.tab)){sheetState.tab=previous.tab;paintStory()}
+   story.scrollTop=Number(previous.top)||0
+   story.querySelector('[data-provider]')?.focus({preventScroll:true})
+ }
+}
+function clearFilmReturn(){
+ if(!/^#film\/[a-z0-9-]{1,60}$/.test(location.hash))return
+ try{
+   const key=returnKey()+':resume'
+   const last=JSON.parse(localStorage.getItem(key)||'null')
+   if(last&&location.hash==='#film/'+last.id)localStorage.removeItem(key)
+ }catch{}
+ try{
+   sessionStorage.removeItem(returnKey())
+   sessionStorage.removeItem(returnKey()+':cards')
+ }catch{}
+ try{history.replaceState(history.state,'',location.pathname+location.search)}catch{}
+}
+function mergeProviders(rows){
+ if(!providerRows.length)return rows
+ const existing=new Map()
+ for(const m of rows){
+   if(m.series||m.kind!=='film')continue
+   existing.set(m.playId,m)
+   if(m.archivePost)existing.set('gp-'+m.archivePost,m)
+ }
+ const output=new Map()
+ const titleId=m=>fold(m.title).replace(/[^a-z0-9]/g,'')+'|'+m.year
+ const seen=new Set(rows.filter(m=>m.kind==='film'&&!m.series).map(titleId))
+ const created=[]
+ for(const {playId,source,metadata,added,status,created:isNew} of providerRows){
+   const current=existing.get(playId)
+   const extra={providerSource:source,providerStatus:status}
+   if(current){
+     // No second copy of an archive card. Preserve the poster, ID and all Aura data.
+     if(!current.comingSoon&&source)output.set(current,{...current,...extra,providerInfo:metadata})
+   }else if(isNew&&!seen.has(titleId(metadata))){
+     const m={...metadata,...extra,playId,pending:true,kind:'film',providerAdded:added}
+     created.push(m)
+     seen.add(titleId(metadata))
+   }
+ }
+ return [...rows.map(m=>output.get(m)||m),...created]
+}
+let initialFilm
 let lastCatalog='',staffFilms=[],checking=false,lastCheck=0
 let archiveVersion=0,archiveRows=[],archiveNext=null,archiveDone=false
 function joinArchive(){
@@ -180,13 +311,13 @@ function upcomingTitles(catalogue=staffFilms){
 }
 function renderLibrary(stations){
  if(playing>=0||$('dialog[open]')){lastCheck=0;return}
- const version=JSON.stringify([staffFilms,stations,trends,archiveVersion,archiveRows.length])
+ const version=JSON.stringify([staffFilms,stations,trends,archiveVersion,archiveRows.length,providerRows])
  if(version===lastCatalog)return
  const previous=additions.get(feature[slide])?.playId
  additions.clear()
  films.length=values.length=files.length=0
  upcomingIDs.length=0
- const catalogue=joinArchive()
+ const catalogue=mergeProviders(joinArchive())
  includeFilms([...catalogue,...stations,...upcomingTitles(catalogue)])
  if(previous)slide=Math.max(0,feature.findIndex(i=>additions.get(i)?.playId===previous))
  checkAlerts()
@@ -197,11 +328,13 @@ function renderLibrary(stations){
 }
 async function syncFilms(){
  if(checking||playing>=0||Date.now()-lastCheck<900000)return
+ if(initialFilm===undefined)initialFilm=pendingFilm()||''
  checking=true;lastCheck=Date.now()
  try{
   const [stations,remote]=await Promise.all([nationalList(),requestService(service+'/films',{signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null).catch(()=>null)])
   if(Array.isArray(remote?.films)){
-    staffFilms=remote.films.filter(f=>f.kind!=='film'||Object.keys(f.ready||{}).length)
+    if(Array.isArray(remote.sources))providerRows=remote.sources
+    staffFilms=remote.films.filter(f=>f.kind!=='film'||f.linked||Object.keys(f.ready||{}).length)
     trends=remote.trending||[]
     const version=remote.archive?.version||0
     if(archiveVersion!==version){
@@ -209,6 +342,7 @@ async function syncFilms(){
       archiveRows=[]
       archiveNext=null
       archiveDone=false
+      restoreArchive(remote.archive)
     }
   }else lastCheck=0
   if(archiveVersion&&!archiveDone){
@@ -229,6 +363,7 @@ async function syncFilms(){
   }
   if(archiveVersion&&!archiveDone)lastCheck=0
   renderLibrary(stations)
+  restoreFilm()
  }finally{checking=false}
 }
 let hlsPlayer,generation=0,startTimer,activeVideo

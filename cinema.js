@@ -158,7 +158,9 @@ function shelves(){
    holidayRow=take('Natale su Aura TV',holiday,'festive')
  }
  const popular=rankedFilms().filter(free)
- const fresh=movies.filter(i=>additions.get(i).archivePost)
+ const arrivals=movies.filter(i=>additions.get(i).providerAdded&&providerLink(additions.get(i)))
+   .sort((a,b)=>additions.get(b).providerAdded-additions.get(a).providerAdded)
+ const fresh=[...arrivals,...movies.filter(i=>additions.get(i).archivePost)]
  if(popular.length)html+=take('In tendenza',popular,'rank',20)
  html+=holidayRow
  html+=take('Ultimi arrivi',fresh.length?fresh.slice(0,120):all)
@@ -267,6 +269,13 @@ function playbackError(message){
  b.textContent='Riprova'
  b.className='btn hot'
  const id=playing
+ if(providerLink(additions.get(id))){
+   const alt=document.createElement('button')
+   alt.className='btn hot'
+   alt.dataset.provider=id
+   alt.textContent='Prova altra fonte'
+   $('#status').append(alt)
+ }
  b.onclick=()=>{
    if(additions.get(id))additions.get(id).request=null
    openFilm(id,additions.get(id)?.episode)
@@ -310,6 +319,9 @@ window.addEventListener('pageshow',e=>{
 async function openFilm(i,key){
  const item=additions.get(i)
  if(!item||item.comingSoon)return
+ if((item.providerAdded||item.linked)&&!item.ready){
+   return openProvider(item)
+ }
  playbackController?.abort()
  playbackController=new AbortController()
  const session=playSession={signal:playbackController.signal,failures:[]}
@@ -374,6 +386,7 @@ function bindVideo(){
 bindVideo()
 story.onclose=()=>{
  if(story.open)return
+ clearFilmReturn()
  const target=sheetState?.i
  cleanupStory()
  render()
@@ -448,6 +461,10 @@ document.addEventListener('click',e=>{
    const i=Number(d.film)
    if(isTV(i)||isRadio(i))openFilm(i)
    else showStory(i)
+ }
+ if(d.provider!=null){
+   const m=additions.get(Number(d.provider))
+   return openProvider(m)
  }
  if(d.start!=null)openFilm(Number(d.start),d.key)
  if(d.slide!=null){rotate(Number(d.slide));$('#dots [aria-pressed=true]').focus({preventScroll:true})}

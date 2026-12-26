@@ -75,6 +75,22 @@ function saveButton(i,alert=false){
  const label=alert?(selected?'Disattiva avvisi':'Avvisami sui nuovi episodi'):(selected?'Rimuovi dalla lista':'Aggiungi alla lista')
  return '<button class="round '+(alert?'alert':'save')+(selected?' saved':'')+'" data-'+(alert?'alert':'save')+'="'+i+'" title="'+label+'" aria-label="'+label+'" aria-pressed="'+selected+'">'+icon(alert?'bell':selected?'check':'plus')+'</button>'
 }
+function filmActions(i,sheet,episode){
+ const m=additions.get(i)
+ if(m.comingSoon)return '<span class="btn" role="status">Coming Soon</span>'
+ const external=providerLink(m)
+ const primary=m.ready?.['']||m.archiveResult?.inline
+ const play='<button class="btn hot primary" data-start="'+i+'" data-key="'+escapeTV(episode)+'">'+icon('play')+'Riproduci'+
+   (sheet&&episode?'<small>'+escapeTV(episode)+'</small>':'')+'</button>'
+ if(external){
+   const destination='<button class="btn '+(primary?'':'hot primary')+'" data-provider="'+i+'" aria-label="Riproduci su Rakuten TV">'+icon('play')+(primary?'Altra fonte':'Riproduci')+'</button>'
+   if(primary)return play+(sheet?destination:'')
+   const fallback=sheet&&m.archivePost&&!m.noPlayer?'<button class="btn" data-start="'+i+'">Altra fonte</button>':''
+   return destination+fallback
+ }
+ if(m.noPlayer||m.providerAdded||m.linked)return '<span role="status">Riproduzione non disponibile</span>'
+ return play
+}
 function heroHTML(i,sheet=false,episode=''){
  if(i==null||i<0)return '<div class="hero"><div id="spot" class="copy"><h1 class="storyTitle">Aura TV</h1><button class="btn hot primary" data-nav="Serie TV">Esplora serie TV</button></div><div class="slides" id="dots" hidden></div></div>'
  const m=additions.get(i),title=films[i][0],logo=m.seriesID===36672
@@ -92,17 +108,24 @@ function heroHTML(i,sheet=false,episode=''){
    (sheet?'':'<div class="over">'+icon('spark')+'In primo piano</div>')+
    (logo?pictureTag(seriesRoot+'bg3.jpg','wordmark','',title):'<h1 class="storyTitle">'+escapeTV(title)+'</h1>')+
    '<div class="meta">'+meta+'</div>'+(summary?'<p class="syn">'+escapeTV(summary)+'</p>':'')+credits+
-   '<div class="action" '+(sheet?'id="episodeBox"':'')+'>'+(m.comingSoon?'<span class="btn" role="status">Coming Soon</span>':m.noPlayer?'<span role="status">Player non disponibile per questo film</span>':'<button class="btn hot primary" data-start="'+i+'" data-key="'+escapeTV(episode)+'">'+icon('play')+'Riproduci'+
-   (sheet&&episode?'<small>'+escapeTV(episode)+'</small>':'')+'</button>')+
+   '<div class="action" '+(sheet?'id="episodeBox"':'')+'>'+filmActions(i,sheet,episode)+
    (sheet?'':'<button class="btn" data-film="'+i+'">'+icon('info')+'Dettagli</button>')+saveButton(i)+(sheet&&!m.comingSoon&&m.pending&&isShow(i)?saveButton(i,true):'')+'</div></div>'+
    (sheet?'':'<div class="slides" id="dots"'+(feature.length<2?' hidden':'')+'>'+feature.map((n,k)=>'<button data-slide="'+k+'" class="'+(k===slide?'active':'')+'" aria-pressed="'+(k===slide)+'" aria-label="'+escapeTV(films[n][0])+'"></button>').join('')+'</div>')+'</div>'
 }
 let sheetState,episodeObserver
-function titleData(i,signal){
+function titleData(i,signal,forPlay=false){
  const m=additions.get(i)
+ if(!forPlay&&(m.providerSource||m.providerAdded)){
+   const info={}
+   // Fill only empty fields in the sheet from Aura's supplemental metadata.
+   for(const k of ['cast','director','description','duration','backdrop','poster','genres'])
+     if(!m[k]?.length&&m.providerInfo?.[k])info[k]=m.providerInfo[k]
+   return Promise.resolve({info})
+ }
  if(m.ready)return Promise.resolve({episodes:Object.keys(m.ready).filter(Boolean).sort(inOrder)})
  if(m.archivePost){
    if(m.archiveResult?.inline)return Promise.resolve(m.archiveResult)
+   if(m.providerSource&&m.retryAfter>Date.now())return Promise.resolve({unavailable:true})
    if(!m.request){
      // The sheet and Play share a lookup. Closing the sheet must not abort the D1 write.
      m.request=requestService(service+'/archive?post='+m.archivePost,{signal:AbortSignal.timeout(20000)})
@@ -111,7 +134,11 @@ function titleData(i,signal){
          const data=await response.json()
          if(data.inline)m.archiveResult=data
          m.noPlayer=!!data.unavailable&&!data.inline
+         if(m.providerSource&&m.noPlayer)m.retryAfter=Date.now()+60000
          return data
+       }).catch(error=>{
+         if(m.providerSource)m.retryAfter=Date.now()+60000
+         throw error
        }).finally(()=>{m.request=null})
    }
    return m.request
@@ -268,7 +295,7 @@ function paintStory(){
     (link?'<a target="_blank" rel="noreferrer" href="'+escapeTV(link)+'">Scheda su TVmaze ↗</a>':'')+'</div>'
  }
  const top=story.scrollTop,focus=document.activeElement
- const selector=focus.id==='season'?'#season':focus.closest('#storyInfo')?['tab','key','save','alert'].map(a=>focus.dataset[a]!=null?'[data-'+a+'="'+CSS.escape(focus.dataset[a])+'"]':'').find(Boolean):''
+ const selector=focus.id==='season'?'#season':focus.closest('#storyInfo')?['tab','key','save','alert','provider'].map(a=>focus.dataset[a]!=null?'[data-'+a+'="'+CSS.escape(focus.dataset[a])+'"]':'').find(Boolean):''
  episodeObserver?.disconnect()
  $('#storyInfo').innerHTML=heroHTML(i,true,selected)+'<section class="lower">'+bar+
   (state.loading?'<p role="status" class="status">Caricamento scheda…</p>':state.failed?'<p role="status" class="status">Aggiornamento della scheda non disponibile.</p>':'')+body+'</section>'
@@ -281,7 +308,7 @@ async function movieLinks(i,requested,signal,session){
  const key=requested||seasonEpisode(i)
  let entry=item.ready?.[key]
  if(!entry&&item.archivePost&&!item.comingSoon&&!key){
-   const data=await titleData(i,signal)
+   const data=await titleData(i,signal,true)
    if(data.inline)entry={mode:'inline',url:data.inline}
  }
  const result={urls:[],key,result:{}}
