@@ -137,31 +137,28 @@ async function nationalList(){
  return national
 }
 let lastCatalog='',staffFilms=[],checking=false,lastCheck=0
-let archiveRows=[],archiveVersion=0,archiveNext=null,archiveDone=false
-function joinArchive(){
- const identity=m=>fold(m.title).replace(/\s*\(\d{4}\)$/,'')+'|'+(m.year||'')
- const matches=new Map(staffFilms.filter(m=>m.kind==='film'&&!m.series).map(m=>[identity(m),m]))
- const verified=new Map(staffFilms.filter(m=>m.archivePost).map(m=>[m.archivePost,m]))
- const rows=[],merged=new Set()
- for(const [post,title,year,file,genres,score] of archiveRows){
-   const poster=file?'https://image.tmdb.org/t/p/w500/'+file:''
-   const movie={title,year,poster,genres,score,kind:'film',pending:true,archivePost:post,playId:'gp-'+post}
-   const known=verified.get(post)||matches.get(identity(movie))
-   if(known&&(!known.archivePost||known.archivePost===post)&&!merged.has(known)){
-     merged.add(known)
-     rows.push({...known,archivePost:post,poster:poster||known.poster,genres:genres.length?genres:known.genres,score:score||known.score})
-   }else rows.push(movie)
+let comingSoon=[],archiveVersion=0,archiveRows=[]
+function upcomingTitles(){
+ const identity=m=>fold(m.title).replace(/\s*\(\d{4}\)$/,'')+'|'+(m.year||'')+'|'+!!m.series
+ const seen=new Set(staffFilms.filter(m=>m.kind==='film').map(identity))
+ const rows=[]
+ for(const m of [...comingSoon,...archiveRows]){
+   const key=identity(m)
+   if(seen.has(key))continue
+   seen.add(key)
+   rows.push(m)
+   if(rows.length===60)break
  }
- return rows.concat(staffFilms.filter(m=>!merged.has(m)))
+ return rows
 }
 function renderLibrary(stations){
  if(playing>=0||$('dialog[open]')){lastCheck=0;return}
- const version=JSON.stringify([staffFilms,stations,trends,archiveVersion,archiveRows.length])
+ const version=JSON.stringify([staffFilms,stations,trends,comingSoon,archiveVersion,archiveRows.length])
  if(version===lastCatalog)return
  const previous=additions.get(feature[slide])?.playId
  additions.clear()
  films.length=values.length=files.length=0
- includeFilms([...joinArchive(),...stations])
+ includeFilms([...staffFilms,...stations])
  if(previous)slide=Math.max(0,feature.findIndex(i=>additions.get(i)?.playId===previous))
  checkAlerts()
  lastCatalog=version
@@ -170,37 +167,28 @@ function renderLibrary(stations){
  if(!focused.isConnected)($('#catalog .tile')||$('#spot .primary'))?.focus({preventScroll:true})
 }
 async function syncFilms(){
- if(checking||playing>=0||Date.now()-lastCheck<15000)return
+ if(checking||playing>=0||Date.now()-lastCheck<900000)return
  checking=true;lastCheck=Date.now()
  try{
   const [stations,remote]=await Promise.all([nationalList(),requestService(service+'/films',{signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null).catch(()=>null)])
   if(Array.isArray(remote?.films)){
     staffFilms=remote.films.filter(f=>f.kind!=='film'||Object.keys(f.ready||{}).length)
     trends=remote.trending||[]
+    comingSoon=remote.comingSoon||[]
     const version=remote.archive?.version||0
-    if(archiveVersion!==version){
-      archiveVersion=version
-      archiveRows=[]
-      archiveNext=null
-      archiveDone=false
+    if(!version){archiveVersion=0;archiveRows=[]}
+    if(version&&version!==archiveVersion){
+      renderLibrary(stations)
+      try{
+        const r=await requestService(service+'/archive',{signal:AbortSignal.timeout(12000)})
+        if(r.ok){
+          const {cards}=await r.json()
+          archiveRows=cards.map(([,title,year,file])=>({title,year,poster:file?'https://image.tmdb.org/t/p/w500/'+file:''}))
+          archiveVersion=version
+        }
+      }catch{lastCheck=0}
     }
-  }
-  if(archiveVersion&&!archiveDone){
-    // Show the newest batch first. Fetch only metadata in the background,
-    // resuming at the last successful cursor after a network interruption.
-    try{
-      do{
-        const r=await requestService(service+'/archive'+(archiveNext?'?before='+archiveNext:''),{signal:AbortSignal.timeout(12000)})
-        if(!r.ok)break
-        const {cards,next}=await r.json()
-        if(!Array.isArray(cards)||next&&(!Number.isSafeInteger(next)||next>=(archiveNext||Infinity)))break
-        archiveRows.push(...cards)
-        if(!archiveNext&&next)renderLibrary(stations)
-        archiveNext=next
-        archiveDone=!next
-      }while(archiveNext)
-    }catch{/* Keep the pages already received. */}
-  }
+  }else lastCheck=0
   renderLibrary(stations)
  }finally{checking=false}
 }

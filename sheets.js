@@ -100,6 +100,7 @@ function heroHTML(i,sheet=false,episode=''){
 let sheetState,episodeObserver
 function titleData(i,signal){
  const m=additions.get(i)
+ if(m.ready)return Promise.resolve({episodes:Object.keys(m.ready).filter(Boolean).sort(inOrder)})
  if(m.archivePost){
    if(m.archiveResult&&Date.now()-m.requested<120000)return Promise.resolve(m.archiveResult)
    if(!m.request||m.requestSignal?.aborted){

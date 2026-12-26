@@ -17,10 +17,10 @@ function plan(row,external){
  if(external&&mode==='sameTab'&&matchedVix(url,episode))return {mode,url}
 }
 
-// Only one winner for each episode leaves the Worker. An expired or unavailable
+// Only one winner for each episode leaves the Worker. A disabled
 // entry never makes its way into search, recommendations or recent items.
-export async function catalogueReady(db,films,external,now=Date.now()){
- const {results}=await db.prepare('SELECT play_id,episode,mode,url FROM video_ready WHERE failures<3 AND checked>=?').bind(now-48*hour).all()
+export async function catalogueReady(db,films,external){
+ const {results}=await db.prepare('SELECT play_id,episode,mode,url FROM video_ready WHERE failures<3').all()
  const byId=new Map()
  for(const row of results){
    const item=plan(row,external)
@@ -74,6 +74,10 @@ export async function probeMedia(url,ctx){
 async function check(db,film,cursor,now,apiKey){
  const ctx=context({filter:film.languageFilter||'all'})
  Object.assign(ctx,{player40:true,inlinePlayer:true,expand:true})
+ if(!film.series){
+   const saved=await db.prepare("SELECT mode,url FROM video_ready WHERE play_id=? AND episode='' AND failures<3").bind(film.playId).first()
+   if(plan(saved,false))return
+ }
  const info=await resolveFilm(film,{catalog:true},ctx)
  const labels=info.episodes||[]
  if(!labels.length&&film.series)return
@@ -83,6 +87,7 @@ async function check(db,film,cursor,now,apiKey){
  const slot=cursor%3===0?first:others[(cursor-Math.floor(cursor/3)-1)%others.length]||first
  const key=slot||''
  const existing=await db.prepare('SELECT * FROM video_ready WHERE play_id=? AND episode=?').bind(film.playId,key).first()
+ if(existing&&existing.failures<3&&plan(existing,false))return
  const data=await resolveFilm(film,{label:key||null},ctx)
  if(key&&data.episode!==key)return
  const found=await expandPlayback(film,data,key,ctx)
@@ -114,7 +119,7 @@ export async function refreshReady(env,now=Date.now()){
    LEFT JOIN video_queue q ON q.play_id=json_extract(m.value,'$.playId')
    WHERE s.published=1 AND json_extract(m.value,'$.kind')='film' AND coalesce(q.touched,0)<?
    GROUP BY coalesce(json_extract(m.value,'$.page'),json_extract(m.value,'$.playId')),json_extract(m.value,'$.languageFilter')
-   ORDER BY coalesce(q.touched,0),json_extract(m.value,'$.playId') LIMIT 2`).bind(now-15*60000).all()
+   ORDER BY coalesce(q.touched,0),json_extract(m.value,'$.playId') LIMIT 2`).bind(now-23*hour).all()
  await Promise.all(results.map(async row=>{
    const film=JSON.parse(row.film)
    if(!film.playId)return

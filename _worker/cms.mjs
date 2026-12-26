@@ -85,7 +85,7 @@ async function sync(db,row){
     throw error
   }
 }
-// The scheduled handler and the first visit both use the same atomic claim.
+// Only scheduled maintenance claims automatic updates.
 async function runDue(db){
   const now=Date.now()
   const due=await db.prepare("UPDATE sources SET checked=? WHERE id=(SELECT id FROM sources WHERE published=1 AND auto=1 AND checked<? ORDER BY checked LIMIT 1) RETURNING id,url,updated,json_extract(movies,'$[0].kind') AS kind")
@@ -182,8 +182,6 @@ async function catalog(db,ctx,viewer){
       if(movie.pending){films.push(movie);continue}
       if(!seen.has(movie.url)){films.push(movie);seen.add(movie.url)}
   }
-  if(results.some(r=>r.movies.includes('"pending":true')))ctx.waitUntil(refreshDetails(db,results).catch(()=>console.warn({event:'details_failed'})))
-  ctx.waitUntil(runDue(db).catch(()=>console.warn({event:'sync_failed'})))
   const totals=await db.prepare('SELECT film_id,SUM(plays) AS plays FROM film_plays WHERE day>=? GROUP BY film_id ORDER BY plays DESC').bind(day()-6).all()
   const listing=viewer?await catalogueReady(db,films,viewer.external):films
   const published=new Set(listing.map(m=>m.playId).filter(Boolean))
@@ -199,7 +197,10 @@ async function catalog(db,ctx,viewer){
   const index=viewer?await archiveInfo(db):null
   const trending=viewer?await filmTrends(db,listing,scores,index):
     [...scores.keys()].sort((a,b)=>scores.get(b)-scores.get(a))
-  return Response.json({films:listing,trending,...(index?{archive:index}:{})},{headers:cors})
+  const available=new Set(listing.map(m=>m.playId))
+  const comingSoon=viewer?films.filter(m=>m.kind==='film'&&m.playId&&!available.has(m.playId))
+    .map(({title,year,poster,series})=>({title,year,poster,series})):undefined
+  return Response.json({films:listing,trending,comingSoon,...(index?{archive:index}:{})},{headers:cors})
 }
 export async function manage(db,route,data,options={}){
   if(route==='poster')return lookup(data.title,data.year).catch(()=>({}))
@@ -285,16 +286,19 @@ export async function manage(db,route,data,options={}){
 }
 export const catalogueService={
   async scheduled(event,env,ctx){
-    if(event.cron!=='* * * * *')ctx.waitUntil(maintain(env.DB))
-    else {
-      ctx.waitUntil(refreshReady(env))
-      ctx.waitUntil(refreshPlayers(env.DB).catch(()=>console.warn({event:'player_refresh_failed'})))
-      ctx.waitUntil(refreshArchive(env.DB).catch(()=>console.warn({event:'archive_refresh_failed'})))
+    const now=event.scheduledTime
+    const time=new Intl.DateTimeFormat('it-IT',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit'}).format(now)
+    if(time!=='03:00')return
+    const claim=await env.DB.prepare("INSERT INTO daily_jobs(job,claimed) VALUES('scan',?) ON CONFLICT(job) DO UPDATE SET claimed=excluded.claimed WHERE claimed<? RETURNING claimed")
+      .bind(now,now-22*3600000).first()
+    if(!claim)return
+    for(const task of [()=>maintain(env.DB),()=>refreshReady(env),()=>refreshPlayers(env.DB),()=>refreshArchive(env.DB)]){
+      try{await task()}catch{console.warn({event:'maintenance_failed'})}
     }
   },
   async fetch(req,env,ctx){
     const route=new URL(req.url).pathname
-    if(route==='/version'&&req.method==='GET')return reply({engine:'AuraTV Stream Engine',version:45})
+    if(route==='/version'&&req.method==='GET')return reply({engine:'AuraTV Stream Engine',version:46})
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors})
     try{
       if(route==='/guide'&&req.method==='GET')return await guide(req,ctx,cors)

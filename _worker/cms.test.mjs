@@ -3,7 +3,7 @@ import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {generateKeyPair,SignJWT} from 'jose'
-import {catalogueService as app,parse,allowed,manage} from './cms.mjs'
+import {catalogueService as app,maintain,parse,allowed,manage} from './cms.mjs'
 const playlist='#EXTM3U\n#EXTINF:-1 tvg-logo="https://example.org/a.jpg" group-title="Indie, corti",Primo (2026)\nhttps://example.org/1.mp4\n#EXTINF:-1,Duplicate\nhttps://example.org/1.mp4\nhttp://example.org/unsafe\nhttps://example.org/movie/name/password/id\n#EXTINF:-1,Secondo\nhttps://example.org/master.m3u8'
 test('M3U metadata, duplicates, unsafe links, JSON, HLS',()=>{
  const data=parse(playlist)
@@ -239,6 +239,8 @@ test('Update covers and synopsis from public pages, retain previous data and IDs
    <p class="f-desc">L&#8217;inizio</p><div class="mvic-info"><p><strong>Genere: </strong>Crime, Dramma</p>
    <p><strong>attori: </strong>Uno, Due</p><a href="/episodio/test-stagione-1-episodio-2"></a>`))
  const first=(await list()).films[0]
+ assert.equal(jobs.length,0)
+ await maintain(db)
  await Promise.all(jobs)
  const after=(await list()).films[0]
  assert.equal(after.description,'L’inizio')
@@ -416,7 +418,7 @@ test('Scheduled sync retains progress IDs on a moved episode page and tolerates 
    return new Response('',{status:503})
  })
  const tasks=[]
- await app.scheduled({}, {DB:db},{waitUntil:t=>tasks.push(t)})
+ await app.scheduled({scheduledTime:Date.UTC(2026,0,10,2)}, {DB:db},{waitUntil:t=>tasks.push(t)})
  await Promise.all(tasks)
  const after=(await manage(db,'review',{id:saved.id})).movies
  assert.equal(after.length,3)
@@ -663,4 +665,26 @@ test('Channel import handles article and carousel markup and keeps a forbidden c
  assert.equal(channels[2].titles.length,1)
  assert.equal(channels[2].titles[0].series,true)
  assert.match(channels[2].titles[0].poster,/a.webp$/)
+})
+test('Rome time and D1 claim allow one scan per day in both seasons',async()=>{
+ const DB=memory()
+ const run=scheduledTime=>app.scheduled({scheduledTime},{DB},{})
+ const claim=()=>DB.prepare('SELECT claimed FROM daily_jobs').first()?.claimed
+ const winter=Date.UTC(2026,0,10,2),summer=Date.UTC(2026,6,10,1)
+ await run(winter-3600000)
+ assert.equal(claim(),undefined)
+ await Promise.all([run(winter),run(winter+1)])
+ assert.equal(claim(),winter)
+ await run(summer)
+ assert.equal(claim(),summer)
+})
+test('A verified archived link survives an offline index and old timestamp',async()=>{
+ const db=memory()
+ const {archive}=await import('./archive.mjs')
+ db.prepare("INSERT INTO sources(id,name,url,movies,published,updated,checked) VALUES('a','a','sites:https://guardaplay.autos/','[]',1,1,1)").run()
+ db.prepare("INSERT INTO gp_movies VALUES(1,'slug','[1]',1)").run()
+ const url='https://uqload.vc/e/abcdefghijkl'
+ db.prepare('INSERT INTO gp_players(post,url,verified,checked) VALUES(1,?,1,1)').bind(url).run()
+ const result=await archive(db,new URLSearchParams('post=1'),{request:()=>assert.fail('unexpected request')})
+ assert.equal(result.inline,url)
 })

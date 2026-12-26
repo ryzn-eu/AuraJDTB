@@ -106,6 +106,17 @@ function keep(i){
  return '<button class="card tile" data-start="'+i+'" data-key="'+escapeTV(h.episode)+'">'+pictureTag(item.wide||item.backdrop||item.poster,'',item.poster)+
   '<span class="cap"><span class="bubble">'+icon('play')+'</span><span><strong>'+escapeTV(films[i][0])+'</strong><small>'+escapeTV(time)+'</small></span></span><span class="bar"><i style="width:'+Math.min(100,h.p*100)+'%"></i></span></button>'
 }
+function upcomingShelf(){
+ const items=upcomingTitles()
+ if(!items.length)return ''
+ const cards=items.map(({title,poster})=>{
+   const name=escapeTV(displayTitle(title))
+   const image=poster?.startsWith('https://')?'<img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" src="'+escapeTV(poster)+'">':''
+   return '<div class="tile poster" title="'+name+'"><span class="cover"><span class="soon-title">'+name+'</span>'+image+'</span><span class="soon-badge">Coming Soon</span></div>'
+ }).join('')
+ const arrows=[-1,1].map(n=>'<button class="rank-arrow" data-step="'+n+'" aria-label="'+(n<0?'Titoli precedenti':'Titoli successivi')+'">'+icon(n<0?'left':'right')+'</button>').join('')
+ return '<section class="rail trending-row upcoming"><div class="head"><h2>Coming Soon</h2>'+(items.length>6?arrows:'')+'</div><div class="row posters" tabindex="0">'+cards+'</div></section>'
+}
 function shelves(){
  collections=[]
  const all=values.filter(i=>films[i][3]==='Film'&&!additions.get(i).child)
@@ -156,6 +167,7 @@ function shelves(){
  html+=holidayRow
  html+=take('Ultimi arrivi',fresh.length?fresh.slice(0,120):all)
  html+=take('Serie TV',all.filter(isShow))
+ html+=upcomingShelf()
  const rated=movies.filter(i=>additions.get(i).score).sort((a,b)=>additions.get(b).score-additions.get(a).score)
  if(rated.length)html+=take('I più votati su TMDb',rated.slice(0,100),'rated')
  const groups=new Map()
@@ -468,4 +480,4 @@ syncFilms()
 refreshGuide()
 setInterval(refreshGuide,60000)
 window.addEventListener('focus',syncFilms)
-setInterval(()=>{if(!document.hidden)syncFilms()},60000)
+setInterval(()=>{if(!document.hidden)syncFilms()},900000)

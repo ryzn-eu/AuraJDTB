@@ -108,7 +108,15 @@ export async function archive(db,params,ctx){
    if(!Number.isSafeInteger(post)||post<=0)fail('Film non valido.')
    const row=await db.prepare('SELECT slug FROM gp_movies WHERE post=?').bind(post).first()
    if(!row)fail('Film assente dal catalogo.')
-   return archiveDetail(post,row.slug,ctx)
+   const saved=await db.prepare('SELECT url FROM gp_players WHERE post=? AND verified>0 AND failures<3').bind(post).first()
+   const cached=await db.prepare('SELECT detail FROM gp_details WHERE post=? AND slug=?').bind(post,row.slug).first()
+   const detail=cached&&JSON.parse(cached.detail)
+   const inline=embeddedFilm(saved?.url||'')
+   if(inline)return {inline,info:detail?.info||{}}
+   if(detail&&embeddedFilm(detail.inline))return detail
+   const result=await archiveDetail(post,row.slug,ctx)
+   if(result.inline)await db.prepare('INSERT OR REPLACE INTO gp_details(post,slug,detail) VALUES(?,?,?)').bind(post,row.slug,JSON.stringify(result)).run()
+   return result
  }
  const before=Number(params.get('before')||Number.MAX_SAFE_INTEGER)
  if(!Number.isSafeInteger(before)||before<=0)fail('Pagina non valida.')
