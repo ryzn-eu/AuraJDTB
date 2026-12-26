@@ -158,7 +158,9 @@ function shelves(){
    holidayRow=take('Natale su Aura TV',holiday,'festive')
  }
  const popular=rankedFilms().filter(free)
- const fresh=movies.filter(i=>additions.get(i).archivePost)
+ const arrivals=movies.filter(i=>additions.get(i).providerAdded&&providerLink(additions.get(i)))
+   .sort((a,b)=>additions.get(b).providerAdded-additions.get(a).providerAdded)
+ const fresh=[...arrivals,...movies.filter(i=>additions.get(i).archivePost)]
  if(popular.length)html+=take('In tendenza',popular,'rank',20)
  html+=holidayRow
  html+=take('Ultimi arrivi',fresh.length?fresh.slice(0,120):all)
@@ -270,6 +272,13 @@ function playbackError(message){
  b.textContent='Riprova'
  b.className='btn hot'
  const id=playing
+ if(providerLink(additions.get(id))){
+   const alt=document.createElement('button')
+   alt.className='btn hot'
+   alt.dataset.provider=id
+   alt.textContent='Prova altra fonte'
+   $('#status').append(alt)
+ }
  b.onclick=()=>{
    if(additions.get(id))additions.get(id).request=null
    openFilm(id,additions.get(id)?.episode)
@@ -310,9 +319,32 @@ stage.addEventListener('fullscreenchange',()=>{
 window.addEventListener('pageshow',e=>{
  if(e.persisted&&detail.open&&detail.classList.contains('movie'))hide(detail)
 })
-async function openFilm(i,key){
+let launchTicket=0
+async function openFilm(i,key,external=false){
  const item=additions.get(i)
  if(!item||item.comingSoon)return
+ const launch=++launchTicket
+ external=external||!!((item.providerAdded||item.linked)&&!item.ready)
+ const url=external&&providerLink(item)
+ if(external&&!url)return notice('Disponibilità da verificare.')
+ // Native hosts own playback. Browser helpers only assist with external return.
+ if(!item.station&&(external||window.AuraTvNative)){
+   const fromSheet=story.open,fromView=view
+   const current=()=>launch===launchTicket&&item===additions.get(i)&&fromView===view&&
+     fromSheet===story.open&&(!fromSheet||sheetState?.i===i)
+   try{
+     const {preparePlayback}=await import('./playback-host.mjs')
+     if(!current())return
+     const host=await preparePlayback(item,url,current)
+     if(!host||!current())return
+     if(external&&host.open){
+       if(providerLink(item)!==url)return notice('Disponibilità da verificare.')
+       await host.open()
+       return
+     }
+   }catch{if(current())notice('Impossibile verificare il player. Riprova.');return}
+ }
+ if(external)return openProvider(item)
  playbackController?.abort()
  playbackController=new AbortController()
  const session=playSession={signal:playbackController.signal,failures:[]}
@@ -380,6 +412,7 @@ function bindVideo(){
 bindVideo()
 story.onclose=()=>{
  if(story.open)return
+ clearFilmReturn()
  const target=sheetState?.i
  cleanupStory()
  render()
@@ -455,6 +488,7 @@ document.addEventListener('click',e=>{
    if(isTV(i)||isRadio(i))openFilm(i)
    else showStory(i)
  }
+ if(d.provider!=null)return openFilm(Number(d.provider),undefined,true)
  if(d.start!=null)openFilm(Number(d.start),d.key)
  if(d.slide!=null){rotate(Number(d.slide));$('#dots [aria-pressed=true]').focus({preventScroll:true})}
  if(d.full!=null)expand(b.closest('dialog'))

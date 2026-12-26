@@ -429,3 +429,7 @@ button.tile{min-width:0}
 @media(max-width:690px){.trending-row .rank-arrow{display:none}}
 
 .poster .soon-badge{position:absolute;bottom:.65em;left:.65em;background:#100e20ed;color:#fff;border:1px solid #ffffff36;border-radius:2em;padding:.35em .72em;font-size:clamp(10px,.85vw,14px);font-weight:600}
+
+.returnHelp{margin-top:.95em;color:#d4d7e3;font-size:max(14px,.84em);line-height:1.45;max-width:38em}
+.returnHelp summary{cursor:pointer;margin:.35em 0;color:#ff9daf;font-weight:550}
+.returnHelp a{text-decoration:underline;text-underline-offset:.18em;color:#fff}
