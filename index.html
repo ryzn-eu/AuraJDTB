@@ -68,7 +68,9 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
    <noscript>Attiva JavaScript per accedere ad Aura TV.</noscript>
   </section>
  </main>
- <footer>© Horizon Global <span>·</span> Aura TV</footer>
+ <footer style="flex-wrap:wrap;height:auto">© Horizon Global <span>·</span> Aura TV
+<div data-horizon-fiscal style="box-sizing:border-box;display:flex;flex:1 0 100%;flex-wrap:wrap;justify-content:center;gap:4px 18px;width:100%;padding:12px 8px;font:400 12px/1.5 system-ui,sans-serif;letter-spacing:normal;text-align:center;text-transform:none;color:inherit"><span style="display:inline;color:inherit;font:inherit">SB-Horizon S.p.A. · P. IVA 00648653822</span><span style="display:inline;color:inherit;font:inherit">SB-Horizon S.A. · P. IVA R 1540067</span><span style="display:inline;color:inherit;font:inherit">SBrotto Holding · P. IVA R 159 1043</span></div>
+</footer>
 </div>
 <template id="cinemaApp">
 <svg width="0" height="0" style="position:absolute;height:0;width:0" aria-hidden="true"><defs><filter id="ink" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 .855  0 0 0 0 .025  0 0 -1.32 0 1.315"/></filter></defs></svg>
@@ -98,8 +100,10 @@ if (location.protocol === 'http:' && ['www.auratv.it','auratv.it'].includes(loca
   <button id="auraRadio" hidden aria-label="Ascolta AURADIO"><img src="assets/auradio.svg" alt="AURADIO"><span>Ascolta AURADIO</span></button>
   <div id="catalog"></div>
  </div>
- <footer><span>Aura TV · Horizon<br>Immagini e dati <a href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">TVmaze</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA</a></span>
- <button data-show="help">Comandi</button><button data-show="control">Telecomando</button><a id="staff" href="/cms/">Staff</a></footer>
+ <footer style="flex-wrap:wrap;height:auto"><span>Aura TV · Horizon<br>Immagini e dati <a href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">TVmaze</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA</a></span>
+ <button data-show="help">Comandi</button><button data-show="control">Telecomando</button><a id="staff" href="/cms/">Staff</a>
+<div data-horizon-fiscal style="box-sizing:border-box;display:flex;flex:1 0 100%;flex-wrap:wrap;justify-content:center;gap:4px 18px;width:100%;padding:12px 8px;font:400 12px/1.5 system-ui,sans-serif;letter-spacing:normal;text-align:center;text-transform:none;color:inherit"><span style="display:inline;color:inherit;font:inherit">SB-Horizon S.p.A. · P. IVA 00648653822</span><span style="display:inline;color:inherit;font:inherit">SB-Horizon S.A. · P. IVA R 1540067</span><span style="display:inline;color:inherit;font:inherit">SBrotto Holding · P. IVA R 159 1043</span></div>
+</footer>
 </main>
 <dialog id="channels"><button class="close" data-icon="close" aria-label="Chiudi"></button><h2>Esplora</h2>
  <button data-nav="Film">Film</button><button data-live>In diretta</button><button data-nav="TV">Canali TV</button><button data-nav="Radio">Radio</button><button data-nav="Avvisi">Avvisi</button>
